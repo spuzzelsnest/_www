@@ -1,60 +1,33 @@
 #!/usr/bin/env node
+'use strict';
 
-const 	path = require('path'),
-	https = require('https'),
-	fs = require('fs'),
-	url = require('url');
-    port = process.argv[2] || 1944;
+const https = require('node:https');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createHandler, listenOptions } = require('../lib/static-server');
 
-const dir = path.join(__dirname, 'public');
+const root = path.join(__dirname, 'public');
+const certDir = path.join(__dirname, 'cert');
+const { port, host } = listenOptions(1944);
 
-const mime = {
-	html: 'text/html',
-	txt: 'text/plain',
-	css: 'text/css',
-	vbs: 'text/vbscript',
-	gif: 'image/gif',
-	bmp: 'image/bmp',
-	jpg: 'image/jpg',
-	png: 'image/png',
-	svg: 'image/svg+xml',
-	json: 'application/json',
-	js: 'application/javascript',
-	hta: 'application/hta'
+let key, cert;
+try {
+	key = fs.readFileSync(path.join(certDir, 'https.key'));
+	cert = fs.readFileSync(path.join(certDir, 'https.crt'));
+} catch {
+	console.error(`No certificate found in ${certDir}. Run bin/install.sh first.`);
+	process.exit(1);
+}
+
+const options = {
+	key,
+	cert,
+	// Only needed when the key was created with a passphrase.
+	passphrase: process.env.HTTPS_KEY_PASSPHRASE || undefined,
+	minVersion: 'TLSv1.2'
 };
-const options ={
-	key: fs.readFileSync('cert/https.key'),
-	cert: fs.readFileSync('cert/https.crt'),
-	passphrase: 'secret'
-};
 
-const server = https.createServer(options, (req, res) => {
-    
-	var reqpath =req.url.toString().split('?')[0];
-	if(req.method !== 'GET') {
-		res.satusCode = 501;
-		res.setHeader('Content-Type', 'text/plain');
-		return res.end('Method not implemented');
-	}
-	var file = path.join(dir, reqpath.replace(/\/$/, '/index.html'));
-	if(file.indexOf(dir + path.sep) !==0) {
-		res.satusCode = 403;
-		res.setHeader('Content-Type', 'text/plain');
-		return res.end('Forbidden');
-	}
-	var type = mime[path.extname(file).slice(1)] || 'text/plain';
-	var s = fs.createReadStream(file);
-	s.on('open', () => {
-		res.setHeader('Content-Type', type);
-		var ip = req.headers['x-forwarded-for'] || req.connection.remoteAddress;
-		console.log(ip);
-		s.pipe(res);
-	});
-	s.on('error', () => {
-		res.setHeader('Content-Type', 'text/plain');
-		res.statusCode = 404;
-		res.end('Root Not Found');
-	});
-
+const server = https.createServer(options, createHandler(root));
+server.listen(port, host, () => {
+	console.log(`Serving ${root} on https://${host}:${port}/`);
 });
-server.listen(port, "0.0.0.0");

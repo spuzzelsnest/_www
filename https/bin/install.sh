@@ -1,26 +1,54 @@
-#!/bin/bash
-echo "Installing Certification \n"
-mkdir -p ../cert
+#!/usr/bin/env bash
+# Creates a self-signed certificate for the HTTPS server in ../cert
+# and downloads the map marker images into ../public/img.
+#
+# Optional environment variables:
+#   CERT_HOSTS            extra names/IPs for the certificate, e.g. "myhost.local,192.168.1.10"
+#   HTTPS_KEY_PASSPHRASE  encrypt the private key with this passphrase (AES-256);
+#                         the server then needs the same variable at start.
+set -euo pipefail
 
-openssl genrsa -des3 -out ../cert/https.key 2048
-openssl req -new -key ../cert/https.key -out ../cert/https.csr
-openssl x509 -req -days 365 -in ../cert/https.csr -signkey ../cert/https.key -out ../cert/https.crt
+BASE="$(cd "$(dirname "$0")/.." && pwd)"
+CERT_DIR="$BASE/cert"
+IMG_DIR="$BASE/public/img"
 
+echo "Creating certificate in $CERT_DIR"
+mkdir -p "$CERT_DIR"
+chmod 700 "$CERT_DIR"
 
+SAN="DNS:localhost,IP:127.0.0.1,IP:::1"
+if [ -n "${CERT_HOSTS:-}" ]; then
+	IFS=',' read -ra hosts <<< "$CERT_HOSTS"
+	for h in "${hosts[@]}"; do
+		if [[ "$h" =~ ^[0-9.]+$ || "$h" == *:* ]]; then SAN="$SAN,IP:$h"; else SAN="$SAN,DNS:$h"; fi
+	done
+fi
 
-echo "Changing Permissions \n"
+if [ -n "${HTTPS_KEY_PASSPHRASE:-}" ]; then
+	KEY_OPTS=(-passout env:HTTPS_KEY_PASSPHRASE)
+else
+	KEY_OPTS=(-noenc)
+fi
 
-chmod 755 ../cert
-chmod 700 ../cert/*.key
-chown $USER:www-data -R ../*
+umask 077
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -sha256 -days 397 \
+	"${KEY_OPTS[@]}" \
+	-keyout "$CERT_DIR/https.key" -out "$CERT_DIR/https.crt" \
+	-subj "/CN=localhost" \
+	-addext "subjectAltName=$SAN" \
+	-addext "extendedKeyUsage=serverAuth"
+chmod 600 "$CERT_DIR/https.key"
+chmod 644 "$CERT_DIR/https.crt"
+umask 022
 
+echo "Downloading markers into $IMG_DIR"
+mkdir -p "$IMG_DIR"
+base_url="https://icons.iconarchive.com/icons/icons-land/vista-map-markers/256"
+i=1
+for colour in Azure Chartreuse Pink; do
+	curl -fsSL "$base_url/Map-Marker-Marker-Outside-$colour-icon.png" -o "$IMG_DIR/marker$i.png" \
+		|| echo "Warning: could not download marker$i.png ($colour); add it to $IMG_DIR yourself"
+	i=$((i + 1))
+done
 
-echo "donwloading Markers \n"
-
-mkdir ../public/img
-
-wget http://icons.iconarchive.com/icons/icons-land/vista-map-markers/256/Map-Marker-Marker-Outside-Azure-icon.png -O ../public/img/marker1.png
-wget http://icons.iconarchive.com/icons/icons-land/vista-map-markers/256/Map-Marker-Marker-Outside-Chartreuse-icon.png -O ../public/img/marker2.png
-wget http://icons.iconarchive.com/icons/icons-land/vista-map-markers/256/Map-Marker-Marker-Outside-Pink-icon.png -O ../public/img/marker3.png
-
-echo "Installation Done"
+echo "Installation done"
