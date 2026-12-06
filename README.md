@@ -14,6 +14,27 @@ Your own content is not in git (see `.gitignore`); put it in `https/public/`:
   `lat`, `lng`, `typeId` (0-3), `name`, `shortdesc`, `place`, `country`, `date`, `info`, `published` ("1" to show).
 - `images/<name>.jpg` for photo items, `media/<name>/<name>.mp4` (and `.jpg` poster) for videos.
 
+## Photo map (`/photos.html`)
+
+A map of your own geotagged photos and videos, one colour and checkbox per year, with search,
+a photo panel, and ←/→ to step through them by date.
+
+```bash
+# scan a folder (needs exiftool)
+npm run photomap -- --scan /Volumes/_BU/_BIO/pix
+# or reuse exiftool JSON you already have (exiftool -j -n ...)
+npm run photomap -- --exif ../../photoSort/geo_raw.json --root /Volumes/_BU/_BIO
+```
+
+This writes `https/public/data/photos.json` and a web-sized copy of each photo (and a poster
+frame of each video) to `https/public/media/photos/`. Originals are only read. The copies keep no
+metadata except orientation; the original file paths are not put in the web folder.
+Add `--with-video` to also make playable MP4 copies of videos (slow). Re-runs only process new items.
+Needs `sips` (macOS) or `ffmpeg`, plus `ffmpeg` for videos.
+
+These are private photos with locations: keep the default `HOST=127.0.0.1`, or share only on a
+network you trust.
+
 Needs Node.js 20 or newer.
 
 ## HTTPS: create the certificate
