@@ -10,9 +10,7 @@
   "scripts": {
     "http": "node http/server.js",
     "https": "node https/server.js",
-    "cert": "bash https/bin/install.sh",
-    "photomap": "node tools/build-photo-map.mjs",
-    "add-photos": "bash add-photos.sh"
+    "cert": "bash https/bin/install.sh"
   },
   "repository": {
     "type": "git",
