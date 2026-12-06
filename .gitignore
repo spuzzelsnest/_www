@@ -1,4 +1,6 @@
 https/cert/
+# photo map favourites and captions
+https/data/
 https/bin/cert/
 node_modules/
 

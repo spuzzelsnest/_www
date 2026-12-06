@@ -23,6 +23,8 @@ A map of your own geotagged photos and videos:
 - Timeline with a photo histogram: drag both ends, or press play to move through the years
 - Trips found automatically (days away from that year's home), with the route drawn on the map
 - Heatmap, On this day, Stats (countries, years, places), and search on place, folder, date or camera
+- Favourites and captions: star a photo (button or F) and write a caption in the viewer; they
+  show on the map with a gold ring, in the Favourites tab, and in search
 - Dark, street and satellite maps; works on a phone
 
 ```bash
@@ -39,6 +41,10 @@ poster frame (plus a playable MP4 with `--with-video`) of each video to `https/p
 Originals are only read. The copies keep no metadata except orientation; the original file paths
 are not put in the web folder. Re-runs only process new items. Place names are looked up offline.
 Needs `sips` (macOS) or `ffmpeg`, plus `ffmpeg` for videos.
+
+Favourites and captions are saved by `node https/server.js` in `https/data/notes.json` (outside the
+web folder, ignored by git). The server only accepts changes from the map page itself, but it has
+no login: anyone who can reach it can star and caption photos.
 
 These are private photos with locations: keep the default `HOST=127.0.0.1`, or share only on a
 network you trust.

@@ -21,7 +21,9 @@
 		filter: null,    // { label, ids: Set, fit: bool, trip }
 		visible: [],
 		heat: false,
-		route: false
+		route: false,
+		notes: {},       // id -> { fav, caption } from /api/notes
+		notesOn: false   // false when the server has no notes API (read-only)
 	};
 
 	let map, cluster, heatLayer, routeLayer;
@@ -53,6 +55,45 @@
 
 	function flag(code) {
 		return /^[A-Z]{2}$/.test(code || '') ? String.fromCodePoint(...[...code].map((c) => 0x1f1a5 + c.charCodeAt(0))) : '';
+	}
+
+	function note(item) {
+		return state.notes[item.id] || {};
+	}
+
+	function caption(item) {
+		return note(item).caption || '';
+	}
+
+	async function saveNote(item, patch) {
+		const before = state.notes[item.id];
+		const next = { ...note(item), ...patch };
+		if (!next.fav) delete next.fav;
+		if (!next.caption) delete next.caption;
+		if (Object.keys(next).length) state.notes[item.id] = next; else delete state.notes[item.id];
+		try {
+			const response = await fetch(`/api/notes/${encodeURIComponent(item.id)}`, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify(patch)
+			});
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			return true;
+		} catch (err) {
+			console.error('Could not save the note:', err);
+			if (before) state.notes[item.id] = before; else delete state.notes[item.id];
+			return false;
+		}
+	}
+
+	async function toggleFav(item) {
+		if (!state.notesOn) return;
+		const ok = await saveNote(item, { fav: !note(item).fav });
+		const marker = markers.get(item.id);
+		if (marker) marker.setIcon(pinIcon(item));
+		if (!$('lightbox').hidden && lb.list[lb.index] === item) showFavState(item);
+		if (!ok) flashSaved('Not saved');
+		if (currentTab === 'favs') showTab('favs');
 	}
 
 	function monthLabel(key) {
@@ -123,15 +164,19 @@
 	const markers = new Map();
 	function markerFor(item) {
 		if (markers.has(item.id)) return markers.get(item.id);
-		const inner = el('div', { className: 'pin-in' });
-		inner.style.backgroundImage = `url("${media(item.thumb) || media(item.image)}")`;
-		const icon = L.divIcon({ className: `pin ${item.type}`, html: inner, iconSize: [46, 46], iconAnchor: [23, 23] });
-		const marker = L.marker([item.lat, item.lng], { icon, keyboard: true, alt: placeOf(item) });
+		const marker = L.marker([item.lat, item.lng], { icon: pinIcon(item), keyboard: true, alt: placeOf(item) });
 		marker.item = item;
 		marker.bindTooltip(`${day(item)} · ${item.place || ''}`, { className: 'tip', direction: 'top', offset: [0, -24] });
 		marker.on('click', () => openLightbox(state.visible, state.visible.indexOf(item)));
 		markers.set(item.id, marker);
 		return marker;
+	}
+
+	function pinIcon(item) {
+		const inner = el('div', { className: 'pin-in' });
+		inner.style.backgroundImage = `url("${media(item.thumb) || media(item.image)}")`;
+		const fav = note(item).fav ? ' fav' : '';
+		return L.divIcon({ className: `pin ${item.type}${fav}`, html: inner, iconSize: [46, 46], iconAnchor: [23, 23] });
 	}
 
 	function mosaicIcon(group) {
@@ -330,6 +375,7 @@
 		pane.scrollTop = 0;
 		if (name === 'trips') pane.replaceChildren(...tripsPane());
 		if (name === 'today') pane.replaceChildren(...todayPane());
+		if (name === 'favs') pane.replaceChildren(...favsPane());
 		if (name === 'stats') pane.replaceChildren(...statsPane());
 		if (name === 'results') pane.replaceChildren(...resultsPane());
 	}
@@ -355,6 +401,46 @@
 					el('span', { textContent: `${trip.countries.join(', ')} · ${numFmt.format(trip.count)} photos` })
 				])
 			]));
+		}
+		return out;
+	}
+
+	function itemCard(item, list, index) {
+		return el('button', { type: 'button', className: 'card', on: { click: () => openLightbox(list, index) } }, [
+			thumbImg(item),
+			el('div', {}, [
+				el('strong', { textContent: `${note(item).fav ? '★ ' : ''}${placeOf(item)}` }),
+				el('span', { textContent: day(item) }),
+				caption(item)
+					? el('span', { className: 'cap', textContent: caption(item) })
+					: el('span', { textContent: `${item.folder}/${item.file}` })
+			])
+		]);
+	}
+
+	function favsPane() {
+		if (!state.notesOn) {
+			return [el('p', { className: 'empty', textContent: 'Favourites and captions need the photo map server (node https/server.js).' })];
+		}
+		const favs = state.items.filter((i) => note(i).fav);
+		const captioned = state.items.filter((i) => caption(i) && !note(i).fav);
+		if (!favs.length && !captioned.length) {
+			return [el('p', { className: 'empty', textContent: 'Star photos in the viewer, or press F there, to collect them here. Captions you write show up here too.' })];
+		}
+		const out = [];
+		if (favs.length) {
+			out.push(el('div', {}, [
+				el('button', { type: 'button', className: 'chip', textContent: 'Show on map',
+					on: { click: () => setFilter({ label: 'Favourites', ids: new Set(favs.map((i) => i.id)) }) } }),
+				el('button', { type: 'button', className: 'chip', textContent: 'Slideshow',
+					on: { click: () => { openLightbox(favs, 0); toggleSlideshow(); } } })
+			]));
+			out.push(el('h3', { textContent: `${favs.length} favourite${favs.length === 1 ? '' : 's'}` }));
+			favs.forEach((item, i) => out.push(itemCard(item, favs, i)));
+		}
+		if (captioned.length) {
+			out.push(el('h3', { textContent: 'With a caption' }));
+			captioned.forEach((item, i) => out.push(itemCard(item, captioned, i)));
 		}
 		return out;
 	}
@@ -432,7 +518,8 @@
 				kpi(countries.length, 'countries'),
 				kpi(places.length, 'places'),
 				kpi(state.trips.length, 'trips'),
-				kpi(first && last ? Number(last.taken.slice(0, 4)) - Number(first.taken.slice(0, 4)) + 1 : 0, 'years')
+				kpi(first && last ? Number(last.taken.slice(0, 4)) - Number(first.taken.slice(0, 4)) + 1 : 0, 'years'),
+				...(state.notesOn ? [kpi(items.filter((i) => note(i).fav).length, 'favourites'), kpi(items.filter((i) => caption(i)).length, 'captions')] : [])
 			]),
 			el('h3', { textContent: 'Countries' }),
 			barList(countries.map(([c, n]) => [`${flag(codes.get(c))} ${c}`.trim(), n, c]), (_, c) =>
@@ -454,16 +541,7 @@
 	function resultsPane() {
 		if (!lastResults.length) return [el('p', { className: 'empty', textContent: `Nothing found for “${lastQuery}”.` })];
 		const out = [el('h3', { textContent: `${numFmt.format(lastResults.length)} results` })];
-		lastResults.slice(0, 200).forEach((item, i) => out.push(el('button', {
-			type: 'button', className: 'card', on: { click: () => openLightbox(lastResults, i) }
-		}, [
-			thumbImg(item),
-			el('div', {}, [
-				el('strong', { textContent: placeOf(item) }),
-				el('span', { textContent: day(item) }),
-				el('span', { textContent: `${item.folder}/${item.file}` })
-			])
-		])));
+		lastResults.slice(0, 200).forEach((item, i) => out.push(itemCard(item, lastResults, i)));
 		if (lastResults.length > 200) out.push(el('p', { className: 'empty', textContent: 'Showing the first 200 here; all of them are on the map.' }));
 		return out;
 	}
@@ -479,7 +557,7 @@
 		}
 		lastQuery = term.trim();
 		lastResults = state.items.filter((i) =>
-			[i.place, i.country, i.folder, i.file, i.taken, i.camera].join(' ').toLowerCase().includes(query));
+			[i.place, i.country, i.folder, i.file, i.taken, i.camera, caption(i)].join(' ').toLowerCase().includes(query));
 		tab.hidden = false;
 		showTab('results');
 		setFilter({ label: `Search: ${lastQuery}`, ids: new Set(lastResults.map((i) => i.id)), search: true });
@@ -499,6 +577,8 @@
 	}
 
 	function closeLightbox() {
+		flushCaption();
+		captionItem = null;
 		stopSlideshow();
 		$('lightbox').hidden = true;
 		$('lbStage').replaceChildren();
@@ -523,9 +603,60 @@
 		const time = item.taken ? item.taken.slice(11, 16) : '';
 		$('lbMeta').textContent = [day(item) + (time ? ` ${time}` : ''), `${item.folder}/${item.file}`, item.camera].filter(Boolean).join('  ·  ');
 		$('lbCount').textContent = `${lb.index + 1} / ${numFmt.format(list.length)}`;
+		showFavState(item);
+		showCaption(item);
 		drawStrip();
 		const next = list[(lb.index + 1) % list.length];
 		if (next && media(next.image)) new Image().src = media(next.image);
+	}
+
+	function showFavState(item) {
+		const button = $('lbFav');
+		button.hidden = !state.notesOn;
+		const fav = Boolean(note(item).fav);
+		button.setAttribute('aria-pressed', String(fav));
+		button.textContent = fav ? '★ Favourite' : '☆ Favourite';
+	}
+
+	let captionTimer = null;
+	let captionItem = null;
+	function showCaption(item) {
+		flushCaption();
+		captionItem = item;
+		const box = $('lbCaption');
+		box.hidden = !state.notesOn;
+		box.value = caption(item);
+		sizeCaption();
+		$('lbCaptionText').hidden = state.notesOn || !caption(item);
+		$('lbCaptionText').textContent = caption(item);
+		$('lbSaved').textContent = '';
+	}
+
+	function sizeCaption() {
+		const box = $('lbCaption');
+		box.style.height = 'auto';
+		box.style.height = `${Math.min(box.scrollHeight + 2, 120)}px`;
+	}
+
+	// Save the caption shortly after typing stops, and right away when leaving the photo.
+	function flushCaption() {
+		clearTimeout(captionTimer);
+		captionTimer = null;
+		const item = captionItem;
+		if (!item || !state.notesOn) return;
+		const text = $('lbCaption').value.trim().slice(0, 500);
+		if (text === caption(item)) return;
+		saveNote(item, { caption: text }).then((ok) => {
+			flashSaved(ok ? 'Saved' : 'Not saved');
+			if (currentTab === 'favs') showTab('favs');
+		});
+	}
+
+	let savedTimer = null;
+	function flashSaved(text) {
+		$('lbSaved').textContent = text;
+		clearTimeout(savedTimer);
+		savedTimer = setTimeout(() => { $('lbSaved').textContent = ''; }, 1800);
 	}
 
 	function drawStrip() {
@@ -542,7 +673,9 @@
 	function toggleSlideshow() {
 		if (lb.timer) return stopSlideshow();
 		$('lbPlay').textContent = 'Pause';
-		lb.timer = setInterval(() => showSlide(lb.index + 1), 3500);
+		lb.timer = setInterval(() => {
+			if (document.activeElement !== $('lbCaption')) showSlide(lb.index + 1);
+		}, 3500);
 	}
 
 	function stopSlideshow() {
@@ -587,9 +720,21 @@
 		$('lbNext').addEventListener('click', () => showSlide(lb.index + 1));
 		$('lbPlay').addEventListener('click', toggleSlideshow);
 		$('lbMap').addEventListener('click', showOnMap);
+		$('lbFav').addEventListener('click', () => toggleFav(lb.list[lb.index]));
+		$('lbCaption').addEventListener('input', () => {
+			sizeCaption();
+			clearTimeout(captionTimer);
+			captionTimer = setTimeout(flushCaption, 900);
+		});
+		$('lbCaption').addEventListener('blur', flushCaption);
 		document.addEventListener('keydown', (e) => {
 			if ($('lightbox').hidden) return;
+			if (e.target === $('lbCaption')) {
+				if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); flushCaption(); e.target.blur(); }
+				return;
+			}
 			if (e.key === 'Escape') closeLightbox();
+			else if (e.key === 'f' || e.key === 'F') toggleFav(lb.list[lb.index]);
 			else if (e.key === 'ArrowRight') showSlide(lb.index + 1);
 			else if (e.key === 'ArrowLeft') showSlide(lb.index - 1);
 			else if (e.key === ' ' && e.target.tagName !== 'VIDEO') { e.preventDefault(); toggleSlideshow(); }
@@ -602,6 +747,18 @@
 			if (Math.abs(dx) > 50) showSlide(lb.index + (dx < 0 ? 1 : -1));
 			touchX = null;
 		});
+	}
+
+	async function loadNotes() {
+		try {
+			const response = await fetch('/api/notes', { cache: 'no-store' });
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			const notes = await response.json();
+			state.notes = notes && typeof notes === 'object' && !Array.isArray(notes) ? notes : {};
+			state.notesOn = true;
+		} catch {
+			state.notesOn = false;   // plain static server: favourites and captions are read-only
+		}
 	}
 
 	async function init() {
@@ -617,6 +774,7 @@
 				.filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lng))
 				.sort(byDate);
 			state.trips = Array.isArray(data.trips) ? data.trips : [];
+			await loadNotes();
 		} catch (err) {
 			console.error('Could not load /data/photos.json:', err);
 			$('summary').textContent = 'No photo data yet: run npm run photomap first.';

@@ -34,6 +34,7 @@
       </form>
       <nav class="tabs" role="tablist">
         <button type="button" role="tab" data-tab="trips" aria-selected="true">Trips</button>
+        <button type="button" role="tab" data-tab="favs">Favourites</button>
         <button type="button" role="tab" data-tab="today">On this day</button>
         <button type="button" role="tab" data-tab="stats">Stats</button>
         <button type="button" role="tab" data-tab="results" hidden>Results</button>
@@ -69,6 +70,7 @@
     <div class="lb-top">
       <span id="lbCount"></span>
       <div class="lb-actions">
+        <button type="button" id="lbFav" class="chip fav-btn" aria-pressed="false" title="Favourite (F)" hidden>☆ Favourite</button>
         <button type="button" id="lbPlay" class="chip">Slideshow</button>
         <button type="button" id="lbMap" class="chip">Show on map</button>
         <button type="button" id="lbClose" class="icon-btn" aria-label="Close">×</button>
@@ -80,6 +82,11 @@
     <div class="lb-caption">
       <h2 id="lbTitle"></h2>
       <p id="lbMeta" class="muted"></p>
+      <div class="caption-box">
+        <textarea id="lbCaption" rows="1" maxlength="500" placeholder="Add a caption" aria-label="Caption" hidden></textarea>
+        <p id="lbCaptionText" class="caption-text" hidden></p>
+        <span id="lbSaved" class="saved" aria-live="polite"></span>
+      </div>
     </div>
     <div id="lbStrip" class="lb-strip"></div>
   </div>
