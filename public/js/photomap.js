@@ -1,7 +1,7 @@
 'use strict';
 
-// Photo map: your geotagged photos and videos from /data/photos.json
-// (made by tools/build-photo-map.mjs). Everything from the data is put on the page
+// Photo map: your geotagged photos and videos from /api/photos
+// (loaded into the database by lib/importer.js). Everything from the data is put on the page
 // as text or as checked /media/photos/ paths, never as HTML.
 
 (function () {
@@ -764,8 +764,11 @@
 	async function init() {
 		buildMap();
 		wire();
+		const library = window.photoLibrary;
+		$('settingsBtn').addEventListener('click', () => library && library.openSettings());
+		const importing = library ? library.checkImport() : Promise.resolve(false);
 		try {
-			const response = await fetch('/data/photos.json', { cache: 'no-cache' });
+			const response = await fetch('/api/photos', { cache: 'no-cache' });
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
 			const data = await response.json();
 			const list = Array.isArray(data) ? data : data.items || [];
@@ -776,9 +779,20 @@
 			state.trips = Array.isArray(data.trips) ? data.trips : [];
 			await loadNotes();
 		} catch (err) {
-			console.error('Could not load /data/photos.json:', err);
-			$('summary').textContent = 'No photo data yet: run npm run photomap first.';
-			map.setView([50.85, 4.35], 6);
+			console.error('Could not load /api/photos:', err);
+			$('summary').textContent = 'Could not reach the photo map server.';
+			map.setView([50.85, 4.35], 5);
+			return;
+		}
+		if (!state.items.length) {
+			$('summary').textContent = 'No photos on the map yet.';
+			$('pane').replaceChildren(el('div', { className: 'empty' }, [
+				el('p', { textContent: 'Choose the folders with your photos and videos, and they show up here.' }),
+				el('button', { type: 'button', className: 'btn primary', textContent: 'Choose folders', on: { click: () => library && library.openSettings() } })
+			]));
+			map.setView([30, 10], 3);
+			// First visit: go straight to the settings, unless photos are already loading.
+			if (library && !(await importing)) library.openSettings({ welcome: true });
 			return;
 		}
 		buildTimeline();

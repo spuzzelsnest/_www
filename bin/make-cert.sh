@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Creates a self-signed certificate for the HTTPS server in ../cert.
+# Creates a self-signed certificate for the photo map server in cert/ (npm run cert).
 #
 # Optional environment variables:
 #   CERT_HOSTS            extra names/IPs for the certificate, e.g. "myhost.local,192.168.1.10"
@@ -39,4 +39,4 @@ chmod 600 "$CERT_DIR/https.key"
 chmod 644 "$CERT_DIR/https.crt"
 umask 022
 
-echo "Installation done"
+echo "Done. Restart the server (npm start) to use HTTPS."
