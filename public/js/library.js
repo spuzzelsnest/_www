@@ -435,6 +435,24 @@
 			}
 		}
 
+		// The notes list is only redrawn when the notes change, so it keeps its scroll position
+		// (and stays at the bottom if you were reading the newest note).
+		const notesTitle = el('summary');
+		const notesList = el('ul');
+		notes.append(notesTitle, notesList);
+		let notesKey = '';
+		function drawNotes(messages) {
+			const key = messages.join('\n');
+			if (!messages.length || key === notesKey) return;
+			notesKey = key;
+			notes.hidden = false;
+			notesTitle.textContent = `Notes (${messages.length})`;
+			const atBottom = notesList.scrollHeight - notesList.scrollTop - notesList.clientHeight < 4;
+			const top = notesList.scrollTop;
+			notesList.replaceChildren(...messages.map((m) => el('li', { textContent: m })));
+			notesList.scrollTop = atBottom ? notesList.scrollHeight : top;
+		}
+
 		function draw(s) {
 			const phases = s.phases || [];
 			const index = Math.max(0, phases.findIndex((p) => p.id === s.phase));
@@ -445,11 +463,7 @@
 			time.textContent = s.elapsed ? `Time: ${clock(s.elapsed)}` : '';
 			addThumbs(s.recent);
 
-			if (s.messages && s.messages.length) {
-				notes.hidden = false;
-				notes.replaceChildren(el('summary', { textContent: `Notes (${s.messages.length})` }),
-					el('ul', {}, s.messages.slice(-20).map((m) => el('li', { textContent: m }))));
-			}
+			drawNotes(s.messages || []);
 
 			if (s.state === 'running') {
 				const phase = phases[index];
