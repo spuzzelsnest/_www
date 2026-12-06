@@ -4,6 +4,7 @@
 const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
+require('../lib/env').loadEnv();
 const { createHandler, listenOptions } = require('../lib/static-server');
 const { createNotesApi } = require('../lib/notes-api');
 

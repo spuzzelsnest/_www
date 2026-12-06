@@ -6,6 +6,38 @@ Each server serves its own `public/` folder (`http/public`, `https/public`).
 `https/public` holds a POI (point of interest) map built on Leaflet: markers, clusters, a legend
 per type, search, and a "Read Me" button that reads the text aloud with the browser's own speech.
 
+## Quick start: your own photo map (macOS)
+
+```bash
+git clone https://github.com/spuzzelsnest/_www.git && cd _www
+brew install node exiftool ffmpeg
+
+cp .env.example .env        # then set PHOTOS_DIR and VIDEOS_DIR to your own folders
+bash https/bin/install.sh   # a certificate for https://localhost
+
+# once: the offline city list for place names (GeoNames, CC BY 4.0, about 3 MB)
+mkdir -p tools/data && curl -fsSL https://download.geonames.org/export/dump/cities15000.zip -o /tmp/cities.zip && unzip -o /tmp/cities.zip -d tools/data
+
+./add-photos.sh             # reads every photo and video in PHOTOS_DIR and VIDEOS_DIR
+node https/server.js        # open https://127.0.0.1:8450/photos.html (PORT in .env)
+```
+
+Run `./add-photos.sh` again whenever you have new photos: only new ones are added, and a page
+reload shows them. Give it a folder to add just that one: `./add-photos.sh ~/Pictures/Holiday`.
+`--no-video` skips making playable video copies, which is the slow part.
+
+### Settings (`.env`)
+
+| Setting | What it does |
+| --- | --- |
+| `PHOTOS_DIR` | Folder(s) with your photos; subfolders too. Several: separate with a comma. `~` is your home folder. |
+| `VIDEOS_DIR` | Folder(s) with your videos, the same way. |
+| `HOST` | `127.0.0.1` (default): only this computer. `0.0.0.0`: everyone on your network. |
+| `PORT` | The server's port. |
+| `HTTPS_KEY_PASSPHRASE` | Only if you gave the certificate key a passphrase. |
+
+`.env` is ignored by git. A variable set in your shell wins over the file (`PORT=9000 node https/server.js`).
+
 ## Map data
 
 Your own content is not in git (see `.gitignore`); put it in `https/public/`:
@@ -49,7 +81,7 @@ no login: anyone who can reach it can star and caption photos.
 These are private photos with locations: keep the default `HOST=127.0.0.1`, or share only on a
 network you trust.
 
-Needs Node.js 20 or newer.
+Needs Node.js 20.12 or newer.
 
 ## HTTPS: create the certificate
 

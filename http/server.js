@@ -3,6 +3,7 @@
 
 const http = require('node:http');
 const path = require('node:path');
+require('../lib/env').loadEnv();
 const { createHandler, listenOptions } = require('../lib/static-server');
 
 const root = path.join(__dirname, 'public');
