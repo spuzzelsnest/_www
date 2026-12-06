@@ -3,9 +3,14 @@
 //
 // Input: exiftool JSON (exiftool -j -n) of geotagged photos/videos, or a folder to scan.
 // Output, all inside https/public (ignored by git):
-//   data/photos.json        one entry per item with a valid GPS position
+//   data/photos.json        { items, trips, homes }: every item with a valid GPS position
 //   media/photos/<id>.jpg   web-sized copy (max 1280 px), metadata removed except orientation
+//   media/photos/<id>.t.jpg small thumbnail for map pins
 //   media/photos/<id>.mp4   web copy of videos (only with --with-video)
+// Place names come from the GeoNames city list in tools/data/cities15000.txt when present
+// (https://download.geonames.org/export/dump/cities15000.zip, CC BY 4.0); lookups are offline.
+// Trips: runs of items more than 40 km from that year's home (see homesPerYear), with no gap
+// longer than 3 days and at least 5 items.
 // Originals are only read, never changed. Existing outputs are reused, so re-runs are quick.
 //
 // Usage:
@@ -17,6 +22,7 @@
 //   --limit N       only process the first N items (for testing)
 //   --jobs N        parallel conversions (default 4)
 //   --with-video    also make an H.264 web copy of each video (slow)
+//   --places FILE   GeoNames cities file (default tools/data/cities15000.txt)
 // Needs: exiftool (only for --scan), sips (macOS) or ffmpeg for photos, ffmpeg for videos.
 
 import { execFile } from 'node:child_process';
@@ -51,6 +57,7 @@ function parseArgs(argv) {
 		else if (arg === '--limit') opts.limit = Number(next());
 		else if (arg === '--jobs') opts.jobs = Number(next());
 		else if (arg === '--with-video') opts.withVideo = true;
+		else if (arg === '--places') opts.places = path.resolve(next());
 		else throw new Error(`Unknown option ${arg}`);
 	}
 	if (!opts.scan === !opts.exif) throw new Error('Give exactly one of --scan DIR or --exif FILE');
@@ -176,6 +183,147 @@ async function makeImage(item, opts, tools) {
 	}
 }
 
+async function makeThumb(item, tools) {
+	const src = path.join(OUT_MEDIA, `${item.id}.jpg`);
+	const out = path.join(OUT_MEDIA, `${item.id}.t.jpg`);
+	if (await exists(out)) return;
+	const tmp = `${out}.tmp.jpg`;
+	try {
+		if (tools.sips) {
+			await run('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', '240', src, '--out', tmp]);
+		} else {
+			await run('ffmpeg', ['-v', 'error', '-y', '-i', src, '-vf', "scale='min(240,iw)':'min(240,ih)':force_original_aspect_ratio=decrease", '-q:v', '5', tmp]);
+		}
+		await fs.rename(tmp, out);
+	} finally {
+		await fs.rm(tmp, { force: true });
+	}
+}
+
+// ---- Place names (offline, GeoNames) ----
+
+const RAD = Math.PI / 180;
+function distanceKm(aLat, aLng, bLat, bLng) {
+	const dLat = (bLat - aLat) * RAD;
+	const dLng = (bLng - aLng) * RAD;
+	const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * RAD) * Math.cos(bLat * RAD) * Math.sin(dLng / 2) ** 2;
+	return 12742 * Math.asin(Math.sqrt(h));
+}
+
+async function loadPlaces(file) {
+	let text;
+	try {
+		text = await fs.readFile(file, 'utf8');
+	} catch {
+		return null;
+	}
+	const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
+	const grid = new Map();
+	for (const line of text.split('\n')) {
+		const f = line.split('\t');
+		if (f.length < 15 || f[7] === 'PPLX') continue; // skip city districts: name the city itself
+		const city = { name: f[1], lat: Number(f[4]), lng: Number(f[5]), cc: f[8] };
+		const key = `${Math.floor(city.lat)},${Math.floor(city.lng)}`;
+		if (!grid.has(key)) grid.set(key, []);
+		grid.get(key).push(city);
+	}
+	const country = (cc) => {
+		try {
+			return countryNames.of(cc) || cc;
+		} catch {
+			return cc;
+		}
+	};
+	return (lat, lng) => {
+		let best = null;
+		let bestKm = Infinity;
+		const la = Math.floor(lat);
+		const ln = Math.floor(lng);
+		for (let dy = -1; dy <= 1; dy++) {
+			for (let dx = -1; dx <= 1; dx++) {
+				for (const city of grid.get(`${la + dy},${ln + dx}`) || []) {
+					const km = distanceKm(lat, lng, city.lat, city.lng);
+					if (km < bestKm) { bestKm = km; best = city; }
+				}
+			}
+		}
+		if (!best || bestKm > 60) return null;
+		return { place: best.name, countryCode: best.cc, country: country(best.cc) };
+	};
+}
+
+// ---- Trips ----
+
+// Home is worked out per year: the 0.5 degree grid cell (about 50 km) photographed on the
+// most different days that year, so neither a move to another city nor one busy holiday
+// turns home into a trip.
+function homesPerYear(items) {
+	const byYear = new Map();
+	for (const item of items) {
+		if (!item.year) continue;
+		const cell = `${Math.floor(item.lat * 2)},${Math.floor(item.lng * 2)}`;
+		if (!byYear.has(item.year)) byYear.set(item.year, new Map());
+		const cells = byYear.get(item.year);
+		if (!cells.has(cell)) cells.set(cell, []);
+		cells.get(cell).push(item);
+	}
+	const homes = new Map();
+	for (const [year, cells] of byYear) {
+		const days = (list) => new Set(list.map((i) => i.taken.slice(0, 10))).size;
+		const best = [...cells.values()].sort((a, b) => days(b) - days(a) || b.length - a.length)[0];
+		const places = new Map();
+		for (const item of best) if (item.place) places.set(item.place, (places.get(item.place) || 0) + 1);
+		homes.set(year, {
+			year,
+			name: [...places.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '',
+			lat: Number((best.reduce((s, i) => s + i.lat, 0) / best.length).toFixed(4)),
+			lng: Number((best.reduce((s, i) => s + i.lng, 0) / best.length).toFixed(4))
+		});
+	}
+	return homes;
+}
+
+function findTrips(items) {
+	const homes = homesPerYear(items);
+	const dated = items.filter((i) => i.taken).sort((a, b) => a.taken.localeCompare(b.taken));
+	const runs = [];
+	let current = null;
+	for (const item of dated) {
+		const home = homes.get(item.year);
+		const away = home && distanceKm(home.lat, home.lng, item.lat, item.lng) > 40;
+		if (!away) { current = null; continue; }
+		const time = Date.parse(item.taken.replace(' ', 'T'));
+		if (current && time - current.last <= 3 * 86400000) {
+			current.items.push(item);
+			current.last = time;
+		} else {
+			current = { items: [item], last: time };
+			runs.push(current);
+		}
+	}
+	const trips = runs.filter((r) => r.items.length >= 5).map((r, index) => {
+		const places = new Map();
+		const countries = new Set();
+		for (const item of r.items) {
+			if (item.place) places.set(item.place, (places.get(item.place) || 0) + 1);
+			if (item.country) countries.add(item.country);
+		}
+		const top = [...places.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([p]) => p);
+		const id = `t${index + 1}`;
+		for (const item of r.items) item.trip = id;
+		return {
+			id,
+			name: top.join(', ') || 'Trip',
+			countries: [...countries],
+			start: r.items[0].taken,
+			end: r.items[r.items.length - 1].taken,
+			count: r.items.length,
+			cover: r.items[Math.floor(r.items.length / 2)].id
+		};
+	});
+	return { trips, homes: [...homes.values()].sort((a, b) => a.year - b.year) };
+}
+
 async function makeVideo(item, opts) {
 	const out = path.join(OUT_MEDIA, `${item.id}.mp4`);
 	if (await exists(out)) return false;
@@ -211,6 +359,7 @@ async function main() {
 			try {
 				if (item.type === 'video' && !tools.ffmpeg) throw new Error('ffmpeg is needed for videos');
 				if (await makeImage(item, opts, tools)) made++;
+				await makeThumb(item, tools);
 				if (item.type === 'video' && opts.withVideo) await makeVideo(item, opts);
 				kept.push(item);
 			} catch (err) {
@@ -229,13 +378,23 @@ async function main() {
 		}
 	}
 	kept.sort((a, b) => (a.taken || '9999').localeCompare(b.taken || '9999') || a.source.localeCompare(b.source));
+
+	const lookup = await loadPlaces(opts.places || path.join(HERE, 'data', 'cities15000.txt'));
+	if (lookup) {
+		for (const item of kept) Object.assign(item, lookup(item.lat, item.lng) || {});
+	} else {
+		console.warn('No GeoNames city list found: place names are left out (see README)');
+	}
+	const { trips, homes } = findTrips(kept);
+
 	const out = kept.map(({ source, ...item }) => ({
 		...item,
 		image: `/media/photos/${item.id}.jpg`,
+		thumb: `/media/photos/${item.id}.t.jpg`,
 		...(videoCopies.has(item.id) ? { video: `/media/photos/${item.id}.mp4` } : {})
 	}));
-	await fs.writeFile(OUT_JSON, JSON.stringify(out));
-	console.log(`Done: ${out.length} items in ${path.relative(process.cwd(), OUT_JSON)}, ${made} new images, ${failed} skipped`);
+	await fs.writeFile(OUT_JSON, JSON.stringify({ generated: new Date().toISOString(), homes, trips, items: out }));
+	console.log(`Done: ${out.length} items and ${trips.length} trips in ${path.relative(process.cwd(), OUT_JSON)}, ${made} new images, ${failed} skipped`);
 }
 
 main().catch((err) => {

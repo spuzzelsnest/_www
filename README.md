@@ -16,20 +16,28 @@ Your own content is not in git (see `.gitignore`); put it in `https/public/`:
 
 ## Photo map (`/photos.html`)
 
-A map of your own geotagged photos and videos, one colour and checkbox per year, with search,
-a photo panel, and ←/→ to step through them by date.
+A map of your own geotagged photos and videos:
+
+- Photo pins and mosaic clusters (click a cluster to zoom in, or to open it when the photos share one spot)
+- Full-screen viewer with filmstrip, slideshow, playable videos, keyboard (← → space Esc) and swipe
+- Timeline with a photo histogram: drag both ends, or press play to move through the years
+- Trips found automatically (days away from that year's home), with the route drawn on the map
+- Heatmap, On this day, Stats (countries, years, places), and search on place, folder, date or camera
+- Dark, street and satellite maps; works on a phone
 
 ```bash
+# once: the offline city list for place names (GeoNames, CC BY 4.0, about 3 MB)
+mkdir -p tools/data && curl -fsSL https://download.geonames.org/export/dump/cities15000.zip -o /tmp/cities.zip && unzip -o /tmp/cities.zip -d tools/data
 # scan a folder (needs exiftool)
-npm run photomap -- --scan /Volumes/_BU/_BIO/pix
+npm run photomap -- --scan /Volumes/_BU/_BIO/pix --with-video
 # or reuse exiftool JSON you already have (exiftool -j -n ...)
-npm run photomap -- --exif ../../photoSort/geo_raw.json --root /Volumes/_BU/_BIO
+npm run photomap -- --exif ../../photoSort/geo_raw.json --root /Volumes/_BU/_BIO --with-video
 ```
 
-This writes `https/public/data/photos.json` and a web-sized copy of each photo (and a poster
-frame of each video) to `https/public/media/photos/`. Originals are only read. The copies keep no
-metadata except orientation; the original file paths are not put in the web folder.
-Add `--with-video` to also make playable MP4 copies of videos (slow). Re-runs only process new items.
+This writes `https/public/data/photos.json`, a web-sized copy and a thumbnail of each photo, and a
+poster frame (plus a playable MP4 with `--with-video`) of each video to `https/public/media/photos/`.
+Originals are only read. The copies keep no metadata except orientation; the original file paths
+are not put in the web folder. Re-runs only process new items. Place names are looked up offline.
 Needs `sips` (macOS) or `ffmpeg`, plus `ffmpeg` for videos.
 
 These are private photos with locations: keep the default `HOST=127.0.0.1`, or share only on a

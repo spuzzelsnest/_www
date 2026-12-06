@@ -8,3 +8,6 @@ http*/public/images/
 http*/public/media/
 
 *.DS_Store
+
+# GeoNames city list for place names (download, see README)
+tools/data/
