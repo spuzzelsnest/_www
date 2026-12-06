@@ -13,3 +13,6 @@ http*/public/media/
 
 # GeoNames city list for place names (download, see README)
 tools/data/
+
+# your own settings and folders
+.env

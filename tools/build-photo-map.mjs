@@ -14,10 +14,14 @@
 // Originals are only read, never changed. Existing outputs are reused, so re-runs are quick.
 //
 // Usage:
-//   node tools/build-photo-map.mjs --scan /Volumes/_BU/_BIO/pix
+//   node tools/build-photo-map.mjs --scan /Volumes/_BU/_BIO/pix          (rebuild from this folder)
 //   node tools/build-photo-map.mjs --exif ~/Documents/_dev/photoSort/geo_raw.json
+//   node tools/build-photo-map.mjs --add --scan ~/Pictures/Holiday       (add to the existing map)
 // Options:
-//   --root DIR      folder that "folder" names are shown relative to (default: common parent)
+//   --add           keep what is on the map and add only new items; the same photo found again
+//                   (same file name, time and place) is not added twice
+//   --root DIR      folder that "folder" names are shown relative to (default: the parent of the
+//                   scanned folder, or the common parent for --exif)
 //   --size N        longest side of the web copy in px (default 1280)
 //   --limit N       only process the first N items (for testing)
 //   --jobs N        parallel conversions (default 4)
@@ -57,6 +61,7 @@ function parseArgs(argv) {
 		else if (arg === '--limit') opts.limit = Number(next());
 		else if (arg === '--jobs') opts.jobs = Number(next());
 		else if (arg === '--with-video') opts.withVideo = true;
+		else if (arg === '--add') opts.add = true;
 		else if (arg === '--places') opts.places = path.resolve(next());
 		else throw new Error(`Unknown option ${arg}`);
 	}
@@ -82,7 +87,6 @@ async function readExif(opts) {
 	const exts = [...PHOTO_EXT, ...VIDEO_EXT].flatMap((e) => ['-ext', e.slice(1)]);
 	const { stdout } = await run('exiftool', [
 		'-j', '-n', '-r', '-q', '-q', ...exts,
-		'-if', '$GPSLatitude and $GPSLongitude',
 		'-GPSLatitude', '-GPSLongitude', '-DateTimeOriginal', '-CreateDate', '-GPSDateTime', '-Make', '-Model',
 		opts.scan
 	], { maxBuffer: 1024 * 1024 * 1024 }).catch((err) => {
@@ -137,7 +141,7 @@ function toItems(records, opts) {
 			camera
 		});
 	}
-	const root = opts.root || opts.scan || commonParent(items.map((item) => item.source));
+	const root = opts.root || (opts.scan ? path.dirname(opts.scan) : commonParent(items.map((item) => item.source)));
 	for (const item of items) {
 		const rel = path.relative(root, item.source);
 		item.folder = path.dirname(rel) === '.' ? '' : path.dirname(rel);
@@ -339,15 +343,48 @@ async function makeVideo(item, opts) {
 	}
 }
 
+// Same photo seen at another path (a copy in another folder): same name, time and place.
+function sameShotKey(item) {
+	return [String(item.file).toLowerCase(), item.taken, item.lat.toFixed(5), item.lng.toFixed(5)].join('|');
+}
+
+async function readExisting() {
+	try {
+		const data = JSON.parse(await fs.readFile(OUT_JSON, 'utf8'));
+		return Array.isArray(data) ? data : Array.isArray(data.items) ? data.items : [];
+	} catch (err) {
+		if (err.code === 'ENOENT') return [];
+		throw new Error(`Could not read ${OUT_JSON}: ${err.message}`);
+	}
+}
+
 async function main() {
 	const opts = parseArgs(process.argv.slice(2));
 	const tools = { sips: await hasCommand('sips'), ffmpeg: await hasCommand('ffmpeg'), exiftool: await hasCommand('exiftool') };
 	if (opts.scan && !tools.exiftool) throw new Error('--scan needs exiftool');
 	if (!tools.sips && !tools.ffmpeg) throw new Error('Needs sips (macOS) or ffmpeg to make the web copies');
 	if (!tools.exiftool) console.warn('exiftool not found: the web copies keep their metadata (including GPS)');
+	if (opts.scan) {
+		const stat = await fs.stat(opts.scan).catch(() => null);
+		if (!stat?.isDirectory()) throw new Error(`Not a folder: ${opts.scan}`);
+	}
 
-	const { items, bad, root } = toItems(await readExif(opts), opts);
-	console.log(`${items.length} items with a location (${bad} without a valid one left out), folders relative to ${root}`);
+	const existing = opts.add ? await readExisting() : [];
+	let { items, bad, root } = toItems(await readExif(opts), opts);
+	console.log(`${items.length} photos and videos with a location (${bad} without one left out), folders relative to ${root}`);
+
+	let already = 0;
+	if (opts.add) {
+		const ids = new Set(existing.map((i) => i.id));
+		const shots = new Set(existing.map(sameShotKey));
+		items = items.filter((item) => {
+			const known = ids.has(item.id) || shots.has(sameShotKey(item));
+			if (known) already++;
+			else shots.add(sameShotKey(item));
+			return !known;
+		});
+		console.log(`${existing.length} already on the map; ${already} of these are already there, ${items.length} new`);
+	}
 	await fs.mkdir(OUT_MEDIA, { recursive: true });
 	await fs.mkdir(path.dirname(OUT_JSON), { recursive: true });
 
@@ -371,30 +408,35 @@ async function main() {
 	};
 	await Promise.all(Array.from({ length: Math.min(opts.jobs, os.cpus().length) }, worker));
 
-	const videoCopies = new Set();
-	if (opts.withVideo || kept.some((item) => item.type === 'video')) {
-		for (const item of kept) {
-			if (item.type === 'video' && await exists(path.join(OUT_MEDIA, `${item.id}.mp4`))) videoCopies.add(item.id);
+	const lookup = await loadPlaces(opts.places || path.join(HERE, 'data', 'cities15000.txt'));
+	if (!lookup) console.warn('No GeoNames city list found: place names are left out (see README)');
+
+	const fresh = [];
+	for (const { source, ...item } of kept) {
+		if (lookup) Object.assign(item, lookup(item.lat, item.lng) || {});
+		item.image = `/media/photos/${item.id}.jpg`;
+		item.thumb = `/media/photos/${item.id}.t.jpg`;
+		fresh.push(item);
+	}
+
+	// Trips and homes are worked out again over everything, old and new.
+	const all = [...existing, ...fresh];
+	for (const item of all) {
+		delete item.trip;
+		if (item.type === 'video') {
+			if (await exists(path.join(OUT_MEDIA, `${item.id}.mp4`))) item.video = `/media/photos/${item.id}.mp4`;
+			else delete item.video;
 		}
 	}
-	kept.sort((a, b) => (a.taken || '9999').localeCompare(b.taken || '9999') || a.source.localeCompare(b.source));
+	all.sort((a, b) => (a.taken || '9999').localeCompare(b.taken || '9999') || String(a.folder).localeCompare(String(b.folder)) || String(a.file).localeCompare(String(b.file)));
+	const { trips, homes } = findTrips(all);
 
-	const lookup = await loadPlaces(opts.places || path.join(HERE, 'data', 'cities15000.txt'));
-	if (lookup) {
-		for (const item of kept) Object.assign(item, lookup(item.lat, item.lng) || {});
-	} else {
-		console.warn('No GeoNames city list found: place names are left out (see README)');
-	}
-	const { trips, homes } = findTrips(kept);
-
-	const out = kept.map(({ source, ...item }) => ({
-		...item,
-		image: `/media/photos/${item.id}.jpg`,
-		thumb: `/media/photos/${item.id}.t.jpg`,
-		...(videoCopies.has(item.id) ? { video: `/media/photos/${item.id}.mp4` } : {})
-	}));
-	await fs.writeFile(OUT_JSON, JSON.stringify({ generated: new Date().toISOString(), homes, trips, items: out }));
-	console.log(`Done: ${out.length} items and ${trips.length} trips in ${path.relative(process.cwd(), OUT_JSON)}, ${made} new images, ${failed} skipped`);
+	// Write to a temp file and rename, so the running server never serves half a file.
+	const tmp = `${OUT_JSON}.tmp`;
+	await fs.writeFile(tmp, JSON.stringify({ generated: new Date().toISOString(), homes, trips, items: all }));
+	await fs.rename(tmp, OUT_JSON);
+	const added = opts.add ? `${fresh.length} added, ` : '';
+	console.log(`Done: ${added}${all.length} items and ${trips.length} trips on the map, ${made} new images, ${failed} skipped`);
 }
 
 main().catch((err) => {
