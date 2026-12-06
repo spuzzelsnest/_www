@@ -127,6 +127,15 @@ npm run import-hashes -- bio_now.tsv /Volumes/_BU/_BIO
 
 A hash from the list is only used for a file with exactly the same path and size.
 
+Photos named `.jpeg` or `.tiff`? This gives them the usual `.jpg` and `.tif` (the case is kept:
+`IMG_1.JPEG` -> `IMG_1.JPG`). Without `--apply` it only lists them. A name that is already taken
+is left alone, renames go into `data/moves.tsv`, and the database follows, so nothing is read again:
+
+```bash
+npm run short-extensions
+npm run short-extensions -- --apply
+```
+
 ## Your data
 
 Everything the app makes is in `data/` (ignored by git):
