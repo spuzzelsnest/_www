@@ -8,20 +8,13 @@
 // The same as "Save and load" on the settings screen. Can run while the server runs;
 // reload the page afterwards.
 
-const path = require('node:path');
 require('../lib/env').loadEnv();
 const { openDb, migrate } = require('../lib/db');
 const { createImporter, UserError } = require('../lib/importer');
 const settings = require('../lib/settings');
 
-const BASE = path.join(__dirname, '..');
-const DATA = path.join(BASE, 'data');
-const paths = {
-	db: path.join(DATA, 'photomap.db'),
-	media: path.join(DATA, 'media', 'photos'),
-	cities: path.join(DATA, 'cities15000.txt'),
-	lock: path.join(DATA, 'import.lock')
-};
+const paths = require('../lib/paths');
+const { BASE, DATA } = paths;
 
 const store = openDb(paths.db);
 migrate(store, BASE, DATA);
@@ -45,7 +38,9 @@ let lastLine = '';
 const timer = setInterval(() => {
 	status = importer.status();
 	const phase = status.phases.find((p) => p.id === status.phase);
-	const count = status.total ? ` ${status.done}/${status.total}` : status.done ? ` ${status.done}` : '';
+	const gb = (n) => `${(n / 1e9).toFixed(1)} GB`;
+	const count = !status.total ? (status.done ? ` ${status.done}` : '')
+		: status.unit === 'bytes' ? ` ${gb(status.done)}/${gb(status.total)}` : ` ${status.done}/${status.total}`;
 	const line = `${phase ? phase.label : status.phase}${count}`;
 	if (line !== lastLine && status.state === 'running') {
 		process.stdout.write(`${line}\n`);
@@ -56,7 +51,8 @@ const timer = setInterval(() => {
 		store.close();
 		if (status.state === 'done') {
 			const s = status.summary;
-			console.log(`Done in ${status.elapsed}s: ${s.added} added, ${s.removed} removed, ${s.total} on the map, ${s.trips} trips${s.skipped ? `, ${s.skipped} skipped` : ''}.`);
+			console.log(`Done in ${status.elapsed}s: ${s.added} added, ${s.removed} removed, ${s.total} on the map, ${s.trips} trips${s.recognised ? `, ${s.recognised} found again at a new place` : ''}${s.skipped ? `, ${s.skipped} skipped` : ''}.`);
+			if (s.duplicates) console.log(`${s.duplicates} files are exact copies of another file: npm run duplicates lists them.`);
 		} else {
 			console.error(status.error);
 			process.exitCode = 1;

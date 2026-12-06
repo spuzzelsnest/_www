@@ -1,6 +1,6 @@
 {
   "name": "photomap",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "A map of your own photos and videos: pick your folders, see where you took them. Runs on your own computer, no dependencies.",
   "type": "commonjs",
   "private": true,
@@ -10,7 +10,9 @@
   "scripts": {
     "start": "node server.js",
     "import": "node tools/import.js",
-    "cert": "bash bin/make-cert.sh"
+    "cert": "bash bin/make-cert.sh",
+    "duplicates": "node tools/duplicates.js",
+    "import-hashes": "node tools/import-hashes.js"
   },
   "repository": {
     "type": "git",
