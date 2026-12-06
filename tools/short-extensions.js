@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Gives photos the usual three-letter extension: .jpeg -> .jpg and .tiff -> .tif (IMG_1.JPEG ->
+// Gives files the usual three-letter extension: .jpeg -> .jpg and .mpeg -> .mpg (IMG_1.JPEG ->
 // IMG_1.JPG; the case is kept). Looks in the photo and video folders of .env.
 //
 //   npm run short-extensions               list what would be renamed; nothing changes
@@ -20,7 +20,7 @@ const { lock, skipDir, UserError } = require('../lib/importer');
 const settings = require('../lib/settings');
 const paths = require('../lib/paths');
 
-const SHORT = { '.jpeg': '.jpg', '.tiff': '.tif' };
+const SHORT = { '.jpeg': '.jpg', '.mpeg': '.mpg' };
 const apply = process.argv.includes('--apply');
 
 function shortName(name) {

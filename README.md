@@ -89,7 +89,7 @@ Changing `HOST` or `PORT` needs a restart of the server.
 
 ## What happens when photos load
 
-1. The folders are searched for photos and videos (`.jpg .heic .png .tif .webp .mov .mp4 .m4v ...`).
+1. The folders are searched for photos and videos (`.jpg .heic .png .tif .webp .mov .mp4 .m4v .mpg ...`).
    Hidden folders, Synology `@eaDir` thumbnails and recycle bins are skipped.
    With `SORT_MEDIA=1`, videos in a photo folder and photos in a video folder are moved to the
    same subfolder of the other folder (the first photo folder goes with the first video folder).
@@ -127,7 +127,7 @@ npm run import-hashes -- bio_now.tsv /Volumes/_BU/_BIO
 
 A hash from the list is only used for a file with exactly the same path and size.
 
-Photos named `.jpeg` or `.tiff`? This gives them the usual `.jpg` and `.tif` (the case is kept:
+Files named `.jpeg` or `.mpeg`? This gives them the usual `.jpg` and `.mpg` (the case is kept:
 `IMG_1.JPEG` -> `IMG_1.JPG`). Without `--apply` it only lists them. A name that is already taken
 is left alone, renames go into `data/moves.tsv`, and the database follows, so nothing is read again:
 
