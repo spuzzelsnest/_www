@@ -1,0 +1,102 @@
+@charset "utf-8";
+html, body{
+  height: 100%;
+  width: 100%;
+}
+
+.split {
+  z-index: 2;
+  top: 80px;
+  width: 30%;
+  position: fixed;
+}
+
+#legenda{
+  z-index: 2;
+  border-radius: 25px;
+  border: 4px solid #34504a;
+  background-color: rgba(255,255,255,0.66);
+  padding: 1%;
+  top: 19px;
+  left: 58px;
+  right: 32px;
+  height: 59px;
+  text-align: center;
+  font-weight: bold;
+  color: black;
+  position: fixed;
+}
+
+#search {
+    z-index: 3;
+    position: fixed;
+    font-size: 10px;
+    right: 5%;
+    top: 52px;
+}
+
+.right {
+  right: 0;
+}
+
+#map{
+  border: 10px solid #D7D7D7;
+  position: fixed;
+  height: 100%;
+  width: 100%;
+}
+
+#infoDiv{
+  z-index: 3;
+  border-radius: 25px;
+  border: 4px solid #34504a;
+  background-color: rgba(255,255,255,0.66);
+  padding: 12px;
+  text-align: center;
+  width: 38%;
+  right:  32px;
+  overflow: auto;
+  position: fixed;
+}
+
+#speakButton{
+  z-index:4;
+  font-size: 11px;
+  position: fixed;
+  right: 5%;
+}
+
+#itemList{
+  z-index: 3;
+  background-color: rgba(255,255,255,0.66);
+}
+
+#footer{
+  z-index: 2;
+  background-color: rgba(255,255,255,0.66);
+  font-size: 8px;
+  position: fixed;
+  left: 20%;
+  bottom: 5%;
+}
+
+#search input {
+  font-size: 12px;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.clickable:hover {
+  color: #428608;
+}
+
+.link-class {
+  cursor: pointer;
+}
+
+/* Fourth marker type re-uses marker3.png in another colour */
+.marker-alt {
+  filter: hue-rotate(140deg);
+}

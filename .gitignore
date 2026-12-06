@@ -1,4 +1,6 @@
 https/cert/
+# photo map favourites and captions
+https/data/
 https/bin/cert/
 node_modules/
 
@@ -8,3 +10,6 @@ http*/public/images/
 http*/public/media/
 
 *.DS_Store
+
+# GeoNames city list for place names (download, see README)
+tools/data/

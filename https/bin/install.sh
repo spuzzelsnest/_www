@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Creates a self-signed certificate for the HTTPS server in ../cert
-# and downloads the map marker images into ../public/img.
+# Creates a self-signed certificate for the HTTPS server in ../cert.
 #
 # Optional environment variables:
 #   CERT_HOSTS            extra names/IPs for the certificate, e.g. "myhost.local,192.168.1.10"
@@ -10,7 +9,6 @@ set -euo pipefail
 
 BASE="$(cd "$(dirname "$0")/.." && pwd)"
 CERT_DIR="$BASE/cert"
-IMG_DIR="$BASE/public/img"
 
 echo "Creating certificate in $CERT_DIR"
 mkdir -p "$CERT_DIR"
@@ -40,15 +38,5 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -sha256 -days
 chmod 600 "$CERT_DIR/https.key"
 chmod 644 "$CERT_DIR/https.crt"
 umask 022
-
-echo "Downloading markers into $IMG_DIR"
-mkdir -p "$IMG_DIR"
-base_url="https://icons.iconarchive.com/icons/icons-land/vista-map-markers/256"
-i=1
-for colour in Azure Chartreuse Pink; do
-	curl -fsSL "$base_url/Map-Marker-Marker-Outside-$colour-icon.png" -o "$IMG_DIR/marker$i.png" \
-		|| echo "Warning: could not download marker$i.png ($colour); add it to $IMG_DIR yourself"
-	i=$((i + 1))
-done
 
 echo "Installation done"

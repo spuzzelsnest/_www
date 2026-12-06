@@ -5,9 +5,12 @@ const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHandler, listenOptions } = require('../lib/static-server');
+const { createNotesApi } = require('../lib/notes-api');
 
 const root = path.join(__dirname, 'public');
 const certDir = path.join(__dirname, 'cert');
+// Favourites and captions of the photo map; outside the web root, ignored by git.
+const notesFile = path.join(__dirname, 'data', 'notes.json');
 const { port, host } = listenOptions(1944);
 
 let key, cert;
@@ -27,7 +30,12 @@ const options = {
 	minVersion: 'TLSv1.2'
 };
 
-const server = https.createServer(options, createHandler(root));
+const server = https.createServer(options, createHandler(root, { api: createNotesApi(notesFile) }));
+server.on('error', (err) => {
+	if (err.code === 'EADDRINUSE') console.error(`Port ${port} is already in use on ${host}. Pass another port, e.g. node ${path.relative(process.cwd(), __filename)} 8450`);
+	else console.error(err.message);
+	process.exit(1);
+});
 server.listen(port, host, () => {
 	console.log(`Serving ${root} on https://${host}:${port}/`);
 });
