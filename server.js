@@ -19,14 +19,8 @@ const { openDb, migrate } = require('./lib/db');
 const { createImporter } = require('./lib/importer');
 const { createApi } = require('./lib/api');
 
-const BASE = __dirname;
-const DATA = path.join(BASE, 'data');
-const paths = {
-	db: path.join(DATA, 'photomap.db'),
-	media: path.join(DATA, 'media', 'photos'),
-	cities: path.join(DATA, 'cities15000.txt'),
-	lock: path.join(DATA, 'import.lock')
-};
+const paths = require('./lib/paths');
+const { BASE, DATA } = paths;
 
 fs.mkdirSync(DATA, { recursive: true, mode: 0o700 });
 const store = openDb(paths.db);

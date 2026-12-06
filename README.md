@@ -90,22 +90,41 @@ Changing `HOST` or `PORT` needs a restart of the server.
 1. The folders are searched for photos and videos (`.jpg .heic .png .tif .webp .mov .mp4 .m4v ...`).
    Hidden folders, Synology `@eaDir` thumbnails and recycle bins are skipped.
 2. exiftool reads the date, location and camera, only of files that are new or changed.
-3. Each new photo gets a web-sized copy and a thumbnail; videos get a poster frame, and with
+3. Every file gets a content hash (BLAKE2b, 20 bytes), once; after that only new or changed
+   files are hashed. On a big library the first time this reads every file, so it takes a while.
+4. Each new photo gets a web-sized copy and a thumbnail; videos get a poster frame, and with
    `VIDEO_COPIES=1` a playable MP4. The copies keep no metadata except orientation.
-4. Places are named offline from the GeoNames city list (CC BY 4.0, about 3 MB), which is
+5. Places are named offline from the GeoNames city list (CC BY 4.0, about 3 MB), which is
    downloaded once from download.geonames.org. Homes and trips are worked out again.
-5. Everything is saved to the database in one go. Stop halfway, and the map stays as it was.
+6. Everything is saved to the database in one go. Stop halfway, and the map stays as it was.
 
 The map always matches your folders: a photo that is deleted, or whose folder you take out of
-the settings, leaves the map, and its web copy is deleted. The same photo found twice (a copy in
-another folder: same name, time and place) shows once. If a folder is missing (a drive that is
-not connected), nothing is changed.
+the settings, leaves the map, and its web copy is deleted. If a folder is missing (a drive that
+is not connected), nothing is changed.
+
+The content hash keeps the map right when files move:
+
+- **Moved or renamed**: a file at a new path with the same hash as one that is gone is the same
+  photo. It keeps its place on the map, its favourite and its caption; only its folder changes.
+- **Exact copies**: files with the same hash show once on the map. Settings → Exact copies lists
+  them, and `npm run duplicates` prints them all (`--tsv` for other tools). Nothing is deleted.
+- Copies that are not exact (re-saved, resized) but have the same name, time and place also show once.
+
+Already have BLAKE2b hashes of your files (for example from photoSort: `rel path<TAB>size<TAB>hash`)?
+Load them before the first import, so those files are not read again:
+
+```bash
+npm run import-hashes -- bio_now.tsv /Volumes/_BU/_BIO
+```
+
+A hash from the list is only used for a file with exactly the same path and size.
 
 ## Your data
 
 Everything the app makes is in `data/` (ignored by git):
 
-- `photomap.db`: the database (SQLite): photos on the map, the files they came from, favourites and captions
+- `photomap.db`: the database (SQLite): photos on the map, the files they came from with their
+  content hashes, favourites and captions
 - `media/photos/`: the web copies and thumbnails
 - `cities15000.txt`: the city list for place names
 

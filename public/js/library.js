@@ -39,6 +39,14 @@
 
 	const post = (url, body = {}) => api(url, { method: 'POST', body: JSON.stringify(body) });
 
+	function bytes(n) {
+		const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
+		let i = 0;
+		let v = Number(n) || 0;
+		while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
+		return `${v.toLocaleString('en-GB', { maximumFractionDigits: v < 10 && i ? 1 : 0 })} ${units[i]}`;
+	}
+
 	function clock(seconds) {
 		const s = Math.max(0, Math.round(seconds || 0));
 		const h = Math.floor(s / 3600);
@@ -311,6 +319,7 @@
 					el('label', { className: 'inline', htmlFor: 'setPort' }, [el('span', { textContent: 'Port' }), port]),
 					restartNote
 				]),
+				duplicatesSection(data.duplicates),
 				el('section', { className: 'set-section' }, [
 					el('h3', { textContent: 'Tools on this computer' }),
 					el('ul', { className: 'tools-list' }, [
@@ -329,6 +338,40 @@
 			])
 		);
 		save.focus();
+	}
+
+	// Exact copies: files with the same content hash. Listed so they can be tidied up by hand;
+	// the photo map shows each photo once and never deletes anything.
+	function duplicatesSection(count) {
+		const list = el('div', { className: 'dup-list', hidden: true });
+		const show = el('button', { type: 'button', className: 'btn', textContent: 'Show them' });
+		show.addEventListener('click', async () => {
+			if (!list.hidden) { list.hidden = true; show.textContent = 'Show them'; return; }
+			show.disabled = true;
+			try {
+				const groups = await api('/api/duplicates');
+				list.replaceChildren(...groups.slice(0, 300).map((group) => el('div', { className: 'dup-group' }, [
+					el('p', { className: 'muted', textContent: `${group.files.length} files, ${bytes(group.size)} each` }),
+					el('ul', {}, group.files.map((f) => el('li', { textContent: f.path, title: f.path })))
+				])));
+				if (groups.length > 300) list.append(el('p', { className: 'muted', textContent: `And ${numFmt.format(groups.length - 300)} more groups: run npm run duplicates for the full list.` }));
+				list.hidden = false;
+				show.textContent = 'Hide';
+			} catch (err) {
+				list.replaceChildren(el('p', { className: 'form-error', textContent: err.message }));
+				list.hidden = false;
+			} finally {
+				show.disabled = false;
+			}
+		});
+		return el('section', { className: 'set-section' }, [
+			el('h3', { textContent: 'Exact copies' }),
+			el('p', { className: 'muted hint', textContent: count
+				? `${numFmt.format(count)} file${count === 1 ? ' is an exact copy' : 's are exact copies'} of another file (same content hash). The map shows each photo once; nothing is deleted.`
+				: 'No exact copies found (files are compared by their content hash).' }),
+			count ? show : null,
+			list
+		]);
 	}
 
 	// ---------- loading screen ----------
@@ -409,7 +452,9 @@
 					track.classList.remove('busy');
 					bar.style.width = `${pct.toFixed(1)}%`;
 					track.setAttribute('aria-valuenow', String(Math.round(pct)));
-					count.textContent = `${numFmt.format(s.done)} of ${numFmt.format(s.total)}`;
+					count.textContent = s.unit === 'bytes'
+						? `${bytes(s.done)} of ${bytes(s.total)}`
+						: `${numFmt.format(s.done)} of ${numFmt.format(s.total)}`;
 				} else {
 					track.classList.add('busy');
 					bar.style.width = '';
@@ -432,7 +477,9 @@
 				phaseText.textContent = `${numFmt.format(sum.total || 0)} photos and videos on the map, ${numFmt.format(sum.trips || 0)} trips.`;
 				const bits = [`${numFmt.format(sum.added || 0)} new`];
 				if (sum.removed) bits.push(`${numFmt.format(sum.removed)} taken off the map`);
+				if (sum.recognised) bits.push(`${numFmt.format(sum.recognised)} found again at a new place`);
 				if (sum.skipped) bits.push(`${numFmt.format(sum.skipped)} could not be read`);
+				if (sum.duplicates) bits.push(`${numFmt.format(sum.duplicates)} exact copies (see Settings)`);
 				count.textContent = bits.join(' · ');
 				const show = el('button', { type: 'button', className: 'btn primary', textContent: 'Show the map', on: { click: () => location.reload() } });
 				actions.replaceChildren(time, el('span', { className: 'spacer' }), show);
