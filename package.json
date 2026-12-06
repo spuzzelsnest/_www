@@ -1,18 +1,16 @@
 {
-  "name": "_www",
-  "version": "1.0.0",
-  "description": "Local static web servers (HTTP and HTTPS), no dependencies",
+  "name": "photomap",
+  "version": "2.0.0",
+  "description": "A map of your own photos and videos: pick your folders, see where you took them. Runs on your own computer, no dependencies.",
   "type": "commonjs",
   "private": true,
   "engines": {
-    "node": ">=20.12"
+    "node": ">=22.13"
   },
   "scripts": {
-    "http": "node http/server.js",
-    "https": "node https/server.js",
-    "cert": "bash https/bin/install.sh",
-    "photomap": "node tools/build-photo-map.mjs",
-    "add-photos": "bash add-photos.sh"
+    "start": "node server.js",
+    "import": "node tools/import.js",
+    "cert": "bash bin/make-cert.sh"
   },
   "repository": {
     "type": "git",

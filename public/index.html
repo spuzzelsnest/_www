@@ -14,6 +14,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" integrity="sha384-eXVCORTRlv4FUUgS/xmOyr66XBVraen8ATNLMESp92FKXLAMiKkerixTiBvXriZr" crossorigin="anonymous" defer></script>
   <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js" integrity="sha384-mFKkGiGvT5vo1fEyGCD3hshDdKmW3wzXW/x+fWriYJArD0R3gawT6lMvLboM22c0" crossorigin="anonymous" defer></script>
+  <script src="/js/library.js" defer></script>
   <script src="/js/photomap.js" defer></script>
 </head>
 <body>
@@ -27,6 +28,7 @@
           <h1>Photo map</h1>
           <p id="summary" class="muted">Loading…</p>
         </div>
+        <button type="button" id="settingsBtn" class="icon-btn" aria-label="Settings" title="Settings: folders and options">⚙</button>
         <button type="button" id="collapse" class="icon-btn" aria-label="Hide the side panel" title="Hide panel">‹</button>
       </div>
       <form id="search" role="search">
