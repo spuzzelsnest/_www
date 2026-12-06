@@ -1,0 +1,21 @@
+{
+  "name": "_www",
+  "version": "1.0.0",
+  "description": "Local static web servers (HTTP and HTTPS), no dependencies",
+  "type": "commonjs",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "http": "node http/server.js",
+    "https": "node https/server.js",
+    "cert": "bash https/bin/install.sh"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/spuzzelsnest/_www.git"
+  },
+  "author": "spuzzelsnest",
+  "license": "ISC"
+}

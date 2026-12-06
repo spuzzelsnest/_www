@@ -1,0 +1,10 @@
+https/cert/
+https/bin/cert/
+node_modules/
+
+http*/public/data/
+http*/public/img/
+http*/public/images/
+http*/public/media/
+
+*.DS_Store
