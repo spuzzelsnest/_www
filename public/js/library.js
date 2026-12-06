@@ -73,7 +73,7 @@
 			const counts = el('span', { className: 'muted fp-counts' });
 			const error = el('p', { className: 'form-error', hidden: true });
 			const choose = el('button', { type: 'button', className: 'btn primary', textContent: 'Choose this folder', disabled: true });
-			const typed = el('input', { type: 'text', className: 'fp-path', placeholder: '/Volumes/Photos or ~/Pictures', ariaLabel: 'Folder path', spellcheck: false });
+			const typed = el('input', { type: 'text', className: 'fp-path', placeholder: 'Full path, e.g. ~/Pictures', ariaLabel: 'Folder path', spellcheck: false });
 			let current = null;
 
 			const close = (value) => {
@@ -119,25 +119,20 @@
 					current = data;
 					typed.value = data.path;
 					showShortcuts(data.shortcuts);
-					// Breadcrumbs: each part of the path is a button.
-					const parts = data.path.split('/').filter(Boolean);
-					crumbs.replaceChildren(
-						el('button', { type: 'button', className: 'crumb', textContent: '/', on: { click: () => open('/') } }),
-						...parts.flatMap((part, i) => [
-							el('span', { className: 'crumb-sep', textContent: '›', ariaHidden: 'true' }),
-							el('button', { type: 'button', className: 'crumb', textContent: part, on: { click: () => open(`/${parts.slice(0, i + 1).join('/')}`) } })
-						])
-					);
+					// Breadcrumbs: each folder on the way is a button.
+					crumbs.replaceChildren(...(data.crumbs || []).flatMap((crumb, i) => [
+						i > 0 ? el('span', { className: 'crumb-sep', textContent: '›', ariaHidden: 'true' }) : null,
+						el('button', { type: 'button', className: 'crumb', textContent: crumb.name, on: { click: () => open(crumb.path) } })
+					].filter(Boolean)));
 					const rows = [];
 					if (data.parent) {
 						rows.push(el('button', { type: 'button', className: 'fp-row up', role: 'option', on: { click: () => open(data.parent) } }, [
 							el('span', { className: 'fp-icon', textContent: '↑', ariaHidden: 'true' }), el('span', { textContent: 'Up one folder' })
 						]));
 					}
-					for (const name of data.folders) {
-						const full = `${data.path === '/' ? '' : data.path}/${name}`;
-						rows.push(el('button', { type: 'button', className: 'fp-row', role: 'option', on: { click: () => open(full) } }, [
-							el('span', { className: 'fp-icon folder', ariaHidden: 'true' }), el('span', { textContent: name })
+					for (const folder of data.folders) {
+						rows.push(el('button', { type: 'button', className: 'fp-row', role: 'option', on: { click: () => open(folder.path) } }, [
+							el('span', { className: 'fp-icon folder', ariaHidden: 'true' }), el('span', { textContent: folder.name })
 						]));
 					}
 					if (!data.folders.length) rows.push(el('p', { className: 'muted fp-none', textContent: 'No folders inside this one.' }));
@@ -208,7 +203,7 @@
 					...folders[kind].map((dir, i) => el('div', { className: 'folder-row' }, [
 						el('span', { className: 'fp-icon folder', ariaHidden: 'true' }),
 						el('span', { className: 'folder-path', title: dir }, [
-							el('b', { textContent: dir.split('/').filter(Boolean).pop() || '/' }),
+							el('b', { textContent: dir.split(/[\\/]/).filter(Boolean).pop() || dir }),
 							el('small', { className: 'muted', textContent: dir })
 						]),
 						el('button', {
@@ -236,7 +231,7 @@
 		const videoCopies = el('input', { type: 'checkbox', checked: data.videoCopies, id: 'setVideoCopies' });
 		const share = el('input', { type: 'checkbox', checked: data.host === '0.0.0.0', id: 'setShare' });
 		const port = el('input', { type: 'number', min: 1024, max: 65535, value: data.port, id: 'setPort', className: 'port' });
-		const restartNote = el('p', { className: 'muted hint', hidden: true, textContent: 'Restart the server (npm start) to use the new sharing settings.' });
+		const restartNote = el('p', { className: 'muted hint', hidden: true, textContent: 'Restart the photo map to use the new sharing settings (see the README).' });
 		const showRestart = () => { restartNote.hidden = share.checked === (data.listening.host === '0.0.0.0') && Number(port.value) === data.listening.port; };
 		share.addEventListener('change', showRestart);
 		port.addEventListener('input', showRestart);

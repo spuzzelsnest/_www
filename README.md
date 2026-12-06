@@ -13,15 +13,31 @@ anywhere, and your files are only read, never changed or moved.
 - Settings screen to choose your folders, and a loading screen that shows the progress
 - Dark, street and satellite maps; works on a phone
 
-## Get started (macOS)
+## Install
 
-```bash
-brew install node exiftool ffmpeg
-git clone https://github.com/spuzzelsnest/_www.git photomap && cd photomap
-npm start
-```
+Download the app ([zip](https://github.com/spuzzelsnest/_www/archive/refs/heads/master.zip), or
+`git clone https://github.com/spuzzelsnest/_www.git photomap`), then run the installer for your system:
 
-Open <http://localhost:8450/>. The first time, the app asks for your photo and video folders.
+| System | Run |
+| --- | --- |
+| **Windows** 10 or 11 | Double-click `install.cmd` |
+| **macOS** | In Terminal, in the app folder: `./install.sh` |
+| **Linux** | In a terminal, in the app folder: `./install.sh` |
+
+The installer asks before it changes anything, and then:
+
+1. **Node.js** 22.13 or newer: uses the one you have, or installs it (winget on Windows, Homebrew
+   on a Mac), or downloads the official build from nodejs.org into `runtime/` in the app folder,
+   checked against its checksum. That last way needs no admin rights.
+2. **exiftool and ffmpeg**: installs them with winget, Homebrew, apt, dnf, pacman or zypper.
+3. **Settings**: makes `.env` (only this computer, port 8450).
+4. **Start**: runs the photo map in the background and again every time you log in (a scheduled
+   task on Windows, launchd on a Mac, a systemd user service on Linux), and opens it in your browser.
+
+Add `--yes` (`-Yes` on Windows) to answer yes to everything. Run the installer again at any time;
+it keeps what is already there.
+
+Then open <http://localhost:8450/>. The first time, the app asks for your photo and video folders.
 Pick them, press **Save and load photos**, and the loading screen stays up until everything is
 on the map. The first load of a big library takes a while (on a network drive, think hours for
 tens of thousands of files); later loads only read what is new or changed.
@@ -29,8 +45,29 @@ tens of thousands of files); later loads only read what is new or changed.
 Press the ⚙ button to change folders or load again after adding photos.
 `npm run import` does the same from the command line, with the folders from `.env`.
 
-Needs Node.js 22.13 or newer, exiftool, and ffmpeg (for videos; on other systems than macOS
-also for photos). Linux works too, with your package manager's `exiftool` and `ffmpeg`.
+### Start, stop, restart
+
+| | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| Run it in a window instead | `start.cmd` | `./start.sh` | `./start.sh` |
+| Restart (after changing sharing or port) | `Stop-ScheduledTask 'Photo map'; Start-ScheduledTask 'Photo map'` (PowerShell) | `launchctl kickstart -k gui/$(id -u)/com.github.spuzzelsnest.photomap` | `systemctl --user restart photomap` |
+| Log | run `start.cmd` to see it | `data/server.log` | `journalctl --user -u photomap` |
+| Stop the automatic start | `install.cmd -Uninstall` | `./install.sh --uninstall` | `./install.sh --uninstall` |
+
+Uninstalling the automatic start keeps your settings and `data/`; delete the app folder to remove
+everything.
+
+Notes per system:
+
+- **macOS**: the first time the background server reads a folder in Pictures, on the Desktop, or on
+  an external or network drive, macOS may ask to allow "node" access. If photos are not found,
+  allow it in System Settings → Privacy & Security → Files and Folders (or Full Disk Access).
+- **Linux**: the service runs while you are logged in. To keep it running after you log out:
+  `sudo loginctl enable-linger $USER`. Fedora's `ffmpeg-free` cannot read every video; the full
+  ffmpeg comes from RPM Fusion.
+- **Windows and Linux**: pictures are made with ffmpeg. iPhone HEIC photos need a recent ffmpeg (7 or newer).
+- **Network drives**: use the path the computer sees, e.g. `/Volumes/Photos` (Mac),
+  `/mnt/nas/photos` (Linux) or `\\NAS\photos` (Windows). Folder names with a comma cannot be used.
 
 ## Settings (`.env`)
 
