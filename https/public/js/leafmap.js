@@ -72,10 +72,16 @@
 		return String(name ?? '').replace(/[^\w.-]/g, '');
 	}
 
+	function isVideo(item) {
+		const type = Number(item.typeId);
+		return type === 2 || type === 3;
+	}
+
 	function mediaFor(item) {
 		const name = safeName(item.name);
 		if (!name) return el('p');
-		if (Number(item.typeId) < 3) {
+		// Types 0 and 1 are photos (Allied, Axis); 2 and 3 are video (Allied, Axis), as in LEGEND.
+		if (!isVideo(item)) {
 			return el('p', { className: 'text-center' }, el('img', { src: `/images/${name}.jpg`, alt: item.shortdesc || '', width: 350 }));
 		}
 		const video = el('video', { poster: `/media/${name}/${name}.jpg`, width: 480, height: 360, controls: true });
