@@ -237,6 +237,7 @@
 		}
 
 		const videoCopies = el('input', { type: 'checkbox', checked: data.videoCopies, id: 'setVideoCopies' });
+		const sortMedia = el('input', { type: 'checkbox', checked: data.sortMedia, id: 'setSortMedia' });
 		const share = el('input', { type: 'checkbox', checked: data.host === '0.0.0.0', id: 'setShare' });
 		const port = el('input', { type: 'number', min: 1024, max: 65535, value: data.port, id: 'setPort', className: 'port' });
 		const restartNote = el('p', { className: 'muted hint', hidden: true, textContent: 'Restart the photo map to use the new sharing settings (see the README).' });
@@ -271,6 +272,7 @@
 			photosDirs: folders.photos,
 			videosDirs: folders.videos,
 			videoCopies: videoCopies.checked,
+			sortMedia: sortMedia.checked,
 			shareOnNetwork: share.checked,
 			port: Number(port.value)
 		});
@@ -293,7 +295,7 @@
 				el('div', {}, [
 					el('h2', { textContent: welcome ? 'Welcome to your photo map' : 'Settings' }),
 					el('p', { className: 'muted', textContent: welcome
-						? 'Choose the folders with your photos and videos. Every photo with a location is put on the map. Your files are only read, never changed or moved.'
+						? 'Choose the folders with your photos and videos. Every photo with a location is put on the map. Your files are only read, never changed.'
 						: library })
 				]),
 				welcome ? null : el('button', { type: 'button', className: 'icon-btn', ariaLabel: 'Close', textContent: '×', on: { click: close } })
@@ -307,6 +309,11 @@
 						videoCopies,
 						el('span', {}, [el('b', { textContent: 'Make videos playable in the browser' }),
 							el('span', { className: 'muted', textContent: 'Makes a copy that plays everywhere. Slow the first time.' })])
+					]),
+					el('label', { className: 'switch', htmlFor: 'setSortMedia' }, [
+						sortMedia,
+						el('span', {}, [el('b', { textContent: 'Move videos and photos to their own folder' }),
+							el('span', { className: 'muted', textContent: 'A video in a photo folder goes to the same subfolder of the video folder (Photos/2026/Munich → Videos/2026/Munich), and the other way round. Nothing is overwritten; Live Photos stay together. The first photo folder goes with the first video folder.' })])
 					])
 				]),
 				el('section', { className: 'set-section' }, [
@@ -477,6 +484,7 @@
 				phaseText.textContent = `${numFmt.format(sum.total || 0)} photos and videos on the map, ${numFmt.format(sum.trips || 0)} trips.`;
 				const bits = [`${numFmt.format(sum.added || 0)} new`];
 				if (sum.removed) bits.push(`${numFmt.format(sum.removed)} taken off the map`);
+				if (sum.moved) bits.push(`${numFmt.format(sum.moved)} moved to their own folder`);
 				if (sum.recognised) bits.push(`${numFmt.format(sum.recognised)} found again at a new place`);
 				if (sum.skipped) bits.push(`${numFmt.format(sum.skipped)} could not be read`);
 				if (sum.duplicates) bits.push(`${numFmt.format(sum.duplicates)} exact copies (see Settings)`);

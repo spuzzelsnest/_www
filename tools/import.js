@@ -51,7 +51,7 @@ const timer = setInterval(() => {
 		store.close();
 		if (status.state === 'done') {
 			const s = status.summary;
-			console.log(`Done in ${status.elapsed}s: ${s.added} added, ${s.removed} removed, ${s.total} on the map, ${s.trips} trips${s.recognised ? `, ${s.recognised} found again at a new place` : ''}${s.skipped ? `, ${s.skipped} skipped` : ''}.`);
+			console.log(`Done in ${status.elapsed}s: ${s.added} added, ${s.removed} removed, ${s.total} on the map, ${s.trips} trips${s.recognised ? `, ${s.recognised} found again at a new place` : ''}${s.moved ? `, ${s.moved} moved to their own folder` : ''}${s.skipped ? `, ${s.skipped} skipped` : ''}.`);
 			if (s.duplicates) console.log(`${s.duplicates} files are exact copies of another file: npm run duplicates lists them.`);
 		} else {
 			console.error(status.error);
