@@ -31,7 +31,7 @@ process.env.LISTEN_HOST = host;
 process.env.LISTEN_PORT = String(port);
 
 const handler = createHandler(path.join(BASE, 'public'), {
-	api: createApi({ store, importer }),
+	api: createApi({ store, importer, paths }),
 	mounts: { '/media/photos/': paths.media }
 });
 

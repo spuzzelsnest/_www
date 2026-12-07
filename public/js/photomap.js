@@ -113,7 +113,7 @@
 		state.visible = state.items.filter((item) => inRange(item) && (!state.filter || state.filter.ids.has(item.id)));
 	}
 
-	function render({ fit = false } = {}) {
+	function render({ fit = false, fly = false } = {}) {
 		computeVisible();
 		cluster.clearLayers();
 		cluster.addLayers(state.visible.map(markerFor));
@@ -122,7 +122,9 @@
 		drawBars();
 		updateLabels();
 		if (fit && state.visible.length) {
-			map.fitBounds(L.latLngBounds(state.visible.map((i) => [i.lat, i.lng])), { ...fitPadding(), maxZoom: 15 });
+			const bounds = L.latLngBounds(state.visible.map((i) => [i.lat, i.lng]));
+			if (fly) map.flyToBounds(bounds, { ...fitPadding(), maxZoom: 15, duration: 1.8 });
+			else map.fitBounds(bounds, { ...fitPadding(), maxZoom: 15 });
 		}
 	}
 
@@ -420,7 +422,7 @@
 
 	function favsPane() {
 		if (!state.notesOn) {
-			return [el('p', { className: 'empty', textContent: 'Favourites and captions need the photo map server (node https/server.js).' })];
+			return [el('p', { className: 'empty', textContent: 'Favourites and captions could not be loaded.' })];
 		}
 		const favs = state.items.filter((i) => note(i).fav);
 		const captioned = state.items.filter((i) => caption(i) && !note(i).fav);
@@ -761,12 +763,80 @@
 		}
 	}
 
+	// ---------- the opening: a turning globe that dives to the photos ----------
+
+	// Once per start of the app; a reload after loading new photos goes straight to the map.
+	function introWanted() {
+		try {
+			if (sessionStorage.getItem('pm-intro')) return false;
+			sessionStorage.setItem('pm-intro', '1');
+		} catch {
+			// no storage: play it
+		}
+		return true;
+	}
+
+	// Where the photos are: the middle of the busiest area (the median), so one far-away photo
+	// does not pull the globe into the sea.
+	function centreOf(points) {
+		if (!points.length) return { lat: 48, lng: 8 };
+		const mid = (list) => {
+			const sorted = [...list].sort((x, y) => x - y);
+			return sorted[Math.floor(sorted.length / 2)];
+		};
+		return { lat: mid(points.map((p) => p.lat)), lng: mid(points.map((p) => p.lng)) };
+	}
+
+	async function intro(points) {
+		const c = centreOf(points);
+		map.setView([c.lat, c.lng], 4, { animate: false });
+		if (introWanted() && window.photoGlobe) await window.photoGlobe.play(c);
+	}
+
+	// ---------- while loading: dots where the new photos are, before their pictures are made ----------
+
+	let previewLayer = null;
+	let earlyShown = false;
+
+	async function showEarly() {
+		if (earlyShown) return;
+		earlyShown = true;
+		let points = [];
+		try {
+			const response = await fetch('/api/import/preview', { cache: 'no-store' });
+			if (response.ok) points = (await response.json()).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+		} catch {
+			// no dots then
+		}
+		const all = [...state.items, ...points];
+		if (!introDone) {
+			introDone = true;
+			await intro(all);
+		}
+		if (points.length) {
+			previewLayer = L.layerGroup(points.map((p) => L.circleMarker([p.lat, p.lng], {
+				radius: 5, weight: 1.5, color: '#fff', fillColor: '#f5b14c', fillOpacity: 0.9, className: 'preview-dot'
+			}))).addTo(map);
+			const bounds = L.latLngBounds(all.map((p) => [p.lat, p.lng]));
+			map.flyToBounds(bounds, { ...fitPadding(), maxZoom: 14, duration: 1.8 });
+			$('summary').textContent = `${numFmt.format(points.length)} new place${points.length === 1 ? '' : 's'} found, loading…`;
+			if (!state.items.length) {
+				$('pane').replaceChildren(el('div', { className: 'empty' }, [
+					el('p', { textContent: 'The photos are being loaded. The dots show where they were taken; the pictures follow when loading is done.' })
+				]));
+			}
+		}
+	}
+
+	let introDone = false;
+	window.photoMap = { showEarly };
+
+
 	async function init() {
 		buildMap();
 		wire();
 		const library = window.photoLibrary;
 		$('settingsBtn').addEventListener('click', () => library && library.openSettings());
-		const importing = library ? library.checkImport() : Promise.resolve(false);
 		try {
 			const response = await fetch('/api/photos', { cache: 'no-cache' });
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -784,20 +854,38 @@
 			map.setView([50.85, 4.35], 5);
 			return;
 		}
+		// An import that is running shows its loading screen first; the globe comes when the map opens.
+		const importing = library ? await library.checkImport() : false;
+		if (state.items.length) {
+			buildTimeline();
+			showTab('trips');
+		}
+		if (importing) {
+			if (state.items.length) render();
+			return;
+		}
+		// First time (nothing on the map yet): the globe waits until the photos are found.
+		if (!introDone && state.items.length) {
+			introDone = true;
+			await intro(state.items);
+		}
 		if (!state.items.length) {
+			map.setView([30, 10], 3);
 			$('summary').textContent = 'No photos on the map yet.';
+			// Has an import run before? Then say why the map is empty instead of starting over.
+			const last = await fetch('/api/settings', { cache: 'no-cache' })
+				.then((r) => (r.ok ? r.json() : null)).then((d) => d && d.lastImport, () => null);
+			const reason = last && library ? library.emptyReason(last) : '';
 			$('pane').replaceChildren(el('div', { className: 'empty' }, [
+				reason ? el('p', { className: 'empty-reason', textContent: reason }) : null,
 				el('p', { textContent: 'Choose the folders with your photos and videos, and they show up here.' }),
 				el('button', { type: 'button', className: 'btn primary', textContent: 'Choose folders', on: { click: () => library && library.openSettings() } })
 			]));
-			map.setView([30, 10], 3);
-			// First visit: go straight to the settings, unless photos are already loading.
-			if (library && !(await importing)) library.openSettings({ welcome: true });
+			// First visit: go straight to the settings.
+			if (library && !last) library.openSettings({ welcome: true });
 			return;
 		}
-		buildTimeline();
-		showTab('trips');
-		render({ fit: true });
+		render({ fit: true, fly: true });
 	}
 
 	init();

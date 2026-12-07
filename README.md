@@ -3,7 +3,9 @@
 A map of your own photos and videos. Choose your folders, and every photo or video that has a
 location shows up where you took it. It runs on your own computer: your photos are not uploaded
 anywhere, and your files are only read, never changed. (Only if you turn on `SORT_MEDIA` does it
-move videos out of photo folders, and photos out of video folders.)
+move videos out of photo folders, and photos out of video folders; and Settings → Duplicates moves
+extra copies aside, only after you confirm.) The map libraries are served from `public/vendor/`,
+so nothing is loaded from a CDN; only the map tiles come from the internet.
 
 - Photo pins and mosaic clusters (click a cluster to zoom in, or to open it when the photos share one spot)
 - Full-screen viewer with filmstrip, slideshow, playable videos, keyboard (← → space Esc) and swipe
@@ -11,7 +13,10 @@ move videos out of photo folders, and photos out of video folders.)
 - Trips found automatically (days away from that year's home), with the route drawn on the map
 - Heatmap, On this day, Stats (countries, years, places), and search on place, folder, date or camera
 - Favourites and captions: star a photo (button or F) and write a caption in the viewer
-- Settings screen to choose your folders, and a loading screen that shows the progress
+- Settings screen to choose your folders, and a loading screen that shows the progress. Once the
+  places are known the map opens with dots where the new photos are, and loading goes on in the
+  bottom-left corner
+- A turning globe at the start that dives to where your photos are (click or press a key to skip it)
 - Dark, street and satellite maps; works on a phone
 
 ## Install
@@ -90,7 +95,7 @@ Changing `HOST` or `PORT` needs a restart of the server.
 ## What happens when photos load
 
 1. The folders are searched for photos and videos (`.jpg .heic .png .tif .webp .mov .mp4 .m4v .mpg ...`).
-   Hidden folders, Synology `@eaDir` thumbnails and recycle bins are skipped.
+   Hidden folders, Synology `@eaDir` thumbnails, recycle bins and `_photomaps-duplicates` are skipped.
    With `SORT_MEDIA=1`, videos in a photo folder and photos in a video folder are moved to the
    same subfolder of the other folder (the first photo folder goes with the first video folder).
    A file is never overwritten: if the new place is taken it stays where it is. A video with a
@@ -98,6 +103,13 @@ Changing `HOST` or `PORT` needs a restart of the server.
    the file is copied, checked by its hash, and only then removed. Every move is listed in
    `data/moves.tsv`, and the database follows the file, so it is not read again.
 2. exiftool reads the date, location and camera, only of files that are new or changed.
+   The date is the first one of these that looks real: the date the camera took it, the date a
+   photo app (Photos, Lightroom) saved with it, the creation date (for a video its media date,
+   in this computer's time rather than UTC), the GPS time, then a date in the file name
+   (`IMG_20240714_101010.jpg`, `PXL_...`, WhatsApp's `IMG-20240714-WA0001.jpg`, `Screenshot 2024-07-14 at ...`).
+   Dates before 1990, in the future, or that cameras use when their clock was never set
+   (1 January 1970, 1980, 2000 ...) are ignored. When these rules change, the next import reads
+   the dates of the photos on the map once more ("Reading the dates again"); no pictures are made again.
 3. Every file gets a content hash (BLAKE2b, 20 bytes), once; after that only new or changed
    files are hashed. On a big library the first time this reads every file, so it takes a while.
 4. Each new photo gets a web-sized copy and a thumbnail; videos get a poster frame, and with
@@ -107,15 +119,24 @@ Changing `HOST` or `PORT` needs a restart of the server.
 6. Everything is saved to the database in one go. Stop halfway, and the map stays as it was.
 
 The map always matches your folders: a photo that is deleted, or whose folder you take out of
-the settings, leaves the map, and its web copy is deleted. If a folder is missing (a drive that
-is not connected), nothing is changed.
+the settings, leaves the map, and its web copy is deleted. If a folder is missing because its drive
+is not connected (its parent folder is gone too), nothing is changed. A folder that was deleted
+(its parent is still there) is left out, and its photos leave the map.
+If an import puts nothing on the map, the map says why (no location in the photos, or files that
+could not be read).
 
 The content hash keeps the map right when files move:
 
 - **Moved or renamed**: a file at a new path with the same hash as one that is gone is the same
   photo. It keeps its place on the map, its favourite and its caption; only its folder changes.
-- **Exact copies**: files with the same hash show once on the map. Settings → Exact copies lists
-  them, and `npm run duplicates` prints them all (`--tsv` for other tools). Nothing is deleted.
+- **Exact copies**: files with the same hash show once on the map. `npm run duplicates` prints
+  them all (`--tsv` for other tools). Settings → Duplicates → *Check for duplicates* lists them with
+  the copy that is kept: one in a named folder (`Barcelona`) before one in a date folder (`2026`),
+  and the original name before `(2)`, `copy` or a random name like `2AC1BD1E-....MP4`. Only after
+  you confirm are the other copies moved to a `_photomaps-duplicates` folder inside the same photo
+  or video folder. Each one is hashed again first, with the copy that is kept, and only moved
+  when the two are still exactly the same. Moves go into `data/moves.tsv`. Nothing is deleted:
+  look through that folder, then delete it yourself.
 - Copies that are not exact (re-saved, resized) but have the same name, time and place also show once.
 
 Already have BLAKE2b hashes of your files (for example from photoSort: `rel path<TAB>size<TAB>hash`)?
