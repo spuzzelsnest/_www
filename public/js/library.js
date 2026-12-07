@@ -57,6 +57,9 @@
 
 	// Keyboard focus stays inside an open dialog; Escape closes it.
 	function trapFocus(root, onEscape) {
+		// Move the focus into the dialog once it is on the page, so Escape and Tab work straight away.
+		root.tabIndex = -1;
+		requestAnimationFrame(() => { if (root.isConnected && !root.contains(document.activeElement)) root.focus(); });
 		root.addEventListener('keydown', (e) => {
 			e.stopPropagation();
 			if (e.key === 'Escape' && onEscape) { e.preventDefault(); onEscape(); return; }
@@ -326,7 +329,7 @@
 					el('label', { className: 'inline', htmlFor: 'setPort' }, [el('span', { textContent: 'Port' }), port]),
 					restartNote
 				]),
-				duplicatesSection(data.duplicates),
+				duplicatesSection(data.duplicates, close),
 				el('section', { className: 'set-section' }, [
 					el('h3', { textContent: 'Tools on this computer' }),
 					el('ul', { className: 'tools-list' }, [
@@ -347,46 +350,186 @@
 		save.focus();
 	}
 
-	// Exact copies: files with the same content hash. Listed so they can be tidied up by hand;
-	// the photo map shows each photo once and never deletes anything.
-	function duplicatesSection(count) {
-		const list = el('div', { className: 'dup-list', hidden: true });
-		const show = el('button', { type: 'button', className: 'btn', textContent: 'Show them' });
-		show.addEventListener('click', async () => {
-			if (!list.hidden) { list.hidden = true; show.textContent = 'Show them'; return; }
-			show.disabled = true;
+	// Duplicates: the photo and video folders checked by content. The extra copies are only moved
+	// (to a _photomaps-duplicates folder) after the list was shown and the move was confirmed.
+	function duplicatesSection(count, closeSettings) {
+		const body = el('div', { className: 'dup-body' });
+		const check = el('button', { type: 'button', className: 'btn', textContent: 'Check for duplicates' });
+		const intro = el('p', { className: 'muted hint', textContent: (count
+			? `${numFmt.format(count)} file${count === 1 ? ' is an exact copy' : 's are exact copies'} of another file (the same content hash, also under another name). `
+			: 'No exact copies were found by the last import (files are compared by their content hash). ') +
+			'The map shows each photo once. Nothing is changed until you confirm.' });
+
+		// Is file inside root? (C:\temp\fototest, not C:\temp\fototest2)
+		const inRoot = (file, root) => file.startsWith(root) && (/[\\/]$/.test(root) || /[\\/]/.test(file.charAt(root.length)));
+		const shortPath = (file, roots) => {
+			const root = roots.find((r) => inRoot(file, r));
+			return root ? file.slice(root.length).replace(/^[\\/]/, '') : file;
+		};
+
+		check.addEventListener('click', async () => {
+			check.disabled = true;
+			check.textContent = 'Checking…';
+			body.replaceChildren(el('p', { className: 'muted', textContent: 'Looking up the copies the last import found…' }));
 			try {
-				const groups = await api('/api/duplicates');
-				list.replaceChildren(...groups.slice(0, 300).map((group) => el('div', { className: 'dup-group' }, [
-					el('p', { className: 'muted', textContent: `${group.files.length} files, ${bytes(group.size)} each` }),
-					el('ul', {}, group.files.map((f) => el('li', { textContent: f.path, title: f.path })))
+				const r = await post('/api/duplicates/scan');
+				if (!r.groups.length) {
+					body.replaceChildren(el('p', { className: 'ok-text', textContent: `No duplicates: all ${numFmt.format(r.files)} photos and videos are there once.` }));
+					return;
+				}
+				const list = el('div', { className: 'dup-list' }, r.groups.slice(0, 300).map((g) => el('div', { className: 'dup-group' }, [
+					el('p', { className: 'muted', textContent: `${g.extra.length + 1} copies, ${bytes(g.size)} each` }),
+					el('ul', {}, [
+						el('li', { className: 'dup-keep', textContent: `Keep: ${shortPath(g.keep, r.roots)}`, title: g.keep }),
+						...g.extra.map((f) => el('li', { className: 'dup-extra', textContent: `Move: ${shortPath(f, r.roots)}`, title: f }))
+					])
 				])));
-				if (groups.length > 300) list.append(el('p', { className: 'muted', textContent: `And ${numFmt.format(groups.length - 300)} more groups: run npm run duplicates for the full list.` }));
-				list.hidden = false;
-				show.textContent = 'Hide';
+				if (r.groups.length > 300) list.append(el('p', { className: 'muted', textContent: `And ${numFmt.format(r.groups.length - 300)} more: npm run duplicates lists them all.` }));
+
+				const move = el('button', { type: 'button', className: 'btn primary', textContent: `Move ${numFmt.format(r.extra)} extra cop${r.extra === 1 ? 'y' : 'ies'} aside…` });
+				// Only the folders that will really get a moved file.
+				const where = r.trashFolders.filter((t, i) => r.groups.some((g) => g.extra.some((f) => inRoot(f, r.roots[i]))));
+				move.addEventListener('click', () => {
+					// Confirm step: says exactly what happens, nothing is deleted.
+					const yes = el('button', { type: 'button', className: 'btn primary', textContent: 'Yes, move them' });
+					const no = el('button', { type: 'button', className: 'btn', textContent: 'Cancel' });
+					const confirmBox = el('div', { className: 'dup-confirm' }, [
+						el('p', { textContent: `${numFmt.format(r.extra)} extra cop${r.extra === 1 ? 'y' : 'ies'} (${bytes(r.bytes)}) will be moved to:` }),
+						el('ul', {}, where.map((w) => el('li', { textContent: w }))),
+						el('p', { className: 'muted hint', textContent: 'Each copy is checked again first and only moved when it is still exactly the same as the one marked "Keep", which stays where it is. Nothing is deleted: check the moved files, then delete that folder yourself. Every move is listed in data/moves.tsv. After moving, the photos are loaded again.' }),
+						el('div', { className: 'row-actions' }, [no, yes])
+					]);
+					no.addEventListener('click', () => { confirmBox.remove(); move.hidden = false; });
+					yes.addEventListener('click', async () => {
+						yes.disabled = true; no.disabled = true;
+						yes.textContent = 'Moving…';
+						try {
+							const done = await post('/api/duplicates/move', { id: r.id });
+							const lines = [el('p', { className: 'ok-text', textContent: `Moved ${numFmt.format(done.moved)} extra cop${done.moved === 1 ? 'y' : 'ies'} to ${done.trashFolders.join(', ') || r.trash}.` })];
+							if (done.failed.length) {
+								lines.push(el('p', { className: 'form-error', textContent: `${done.failed.length} not moved:` }),
+									el('ul', { className: 'dup-failed' }, done.failed.slice(0, 50).map((f) => el('li', { textContent: f }))));
+							}
+							body.replaceChildren(...lines);
+							if (done.import && done.import.state === 'running') {
+								closeSettings();
+								showLoading(done.import);
+							}
+						} catch (err) {
+							confirmBox.replaceChildren(el('p', { className: 'form-error', textContent: err.message }));
+						}
+					});
+					move.hidden = true;
+					move.after(confirmBox);
+					yes.focus();
+				});
+
+				body.replaceChildren(
+					el('p', { textContent: `${numFmt.format(r.extra)} extra cop${r.extra === 1 ? 'y' : 'ies'} of ${numFmt.format(r.groups.length)} photo${r.groups.length === 1 ? '' : 's'} and videos, ${bytes(r.bytes)} in all. ` +
+						'For each, the copy in a named folder (not a date folder) with the original name is kept.' }),
+					list,
+					move
+				);
 			} catch (err) {
-				list.replaceChildren(el('p', { className: 'form-error', textContent: err.message }));
-				list.hidden = false;
+				body.replaceChildren(el('p', { className: 'form-error', textContent: err.message }));
 			} finally {
-				show.disabled = false;
+				check.disabled = false;
+				check.textContent = 'Check again';
 			}
 		});
-		return el('section', { className: 'set-section' }, [
-			el('h3', { textContent: 'Exact copies' }),
-			el('p', { className: 'muted hint', textContent: count
-				? `${numFmt.format(count)} file${count === 1 ? ' is an exact copy' : 's are exact copies'} of another file (same content hash). The map shows each photo once; nothing is deleted.`
-				: 'No exact copies found (files are compared by their content hash).' }),
-			count ? show : null,
-			list
-		]);
+		return el('section', { className: 'set-section' }, [el('h3', { textContent: 'Duplicates' }), intro, check, body]);
+	}
+
+	// ---------- the corner: loading goes on while the map is shown ----------
+
+	let corner = null;
+
+	function showCorner(first) {
+		if (corner) return;
+		const box = document.getElementById('corner');
+		if (!box) return;
+		const label = el('span', { className: 'cn-label' });
+		const count = el('span', { className: 'cn-count muted' });
+		const fill = el('div', { className: 'ld-fill' });
+		const track = el('div', { className: 'ld-track', role: 'progressbar', ariaValueMin: 0, ariaValueMax: 100 }, fill);
+		const more = el('button', { type: 'button', className: 'btn small', textContent: 'Details', on: { click: () => { stopCorner(false); showLoading(null, { fromCorner: true }); } } });
+		box.replaceChildren(el('div', { className: 'cn-head' }, [label, el('span', { className: 'spacer' }), more]), track, count);
+		box.hidden = false;
+		document.body.classList.add('importing');
+		let timer = null;
+
+		function draw(s) {
+			const phases = s.phases || [];
+			const phase = phases.find((p) => p.id === s.phase);
+			if (s.state === 'running') {
+				label.textContent = phase ? phase.label : 'Working…';
+				if (s.total > 0) {
+					const pct = Math.min(100, (s.done / s.total) * 100);
+					track.classList.remove('busy');
+					fill.style.width = `${pct.toFixed(1)}%`;
+					count.textContent = s.unit === 'bytes' ? `${bytes(s.done)} of ${bytes(s.total)}` : `${numFmt.format(s.done)} of ${numFmt.format(s.total)}`;
+				} else {
+					track.classList.add('busy');
+					fill.style.width = '';
+					count.textContent = '';
+				}
+				return;
+			}
+			clearInterval(timer);
+			track.classList.remove('busy');
+			if (s.state === 'done') {
+				label.textContent = 'All done';
+				fill.style.width = '100%';
+				count.textContent = `${numFmt.format((s.summary && s.summary.total) || 0)} on the map`;
+				setTimeout(() => location.reload(), 1200);
+			} else {
+				label.textContent = s.state === 'stopped' ? 'Stopped' : 'Could not finish';
+				count.textContent = s.error || '';
+				box.classList.add('failed');
+			}
+		}
+
+		async function poll() {
+			try { draw(await api('/api/import')); } catch { /* try again */ }
+		}
+		function stopCorner(hideBox = true) {
+			clearInterval(timer);
+			if (hideBox) {
+				box.hidden = true;
+				document.body.classList.remove('importing');
+			}
+			corner = null;
+		}
+		corner = { stop: stopCorner };
+		if (first) draw(first);
+		timer = setInterval(poll, 1000);
+	}
+
+	// The loading screen makes way for the map once the places are known (after reading the dates
+	// and places): the rest goes on in the corner.
+	const EARLY_AFTER = 'read';
+	let earlyDone = null;   // the import (its start time) that already went to the corner
+
+	const ORDER = ['find', 'sort', 'read', 'hash', 'dates', 'pictures', 'videos', 'places', 'save'];
+	function pastChecks(s) {
+		return s.state === 'running' && ORDER.indexOf(s.phase) > ORDER.indexOf(EARLY_AFTER);
+	}
+
+	function toCorner(s) {
+		earlyDone = s.started;
+		if (corner) corner.stop(false);
+		corner = null;
+		showCorner(s);
+		if (window.photoMap && window.photoMap.showEarly) window.photoMap.showEarly();
 	}
 
 	// ---------- loading screen ----------
 
 	let loading = null;
 
-	function showLoading(first) {
+	function showLoading(first, { fromCorner = false } = {}) {
 		if (loading) return;
+		if (corner) corner.stop();
 		const bar = el('div', { className: 'ld-fill' });
 		const track = el('div', { className: 'ld-track', role: 'progressbar', ariaValueMin: 0, ariaValueMax: 100 }, bar);
 		const title = el('h2', { textContent: 'Loading your photos' });
@@ -398,7 +541,8 @@
 		const notes = el('details', { className: 'ld-notes', hidden: true });
 		const mosaic = el('div', { className: 'ld-mosaic', ariaHidden: 'true' });
 		const stop = el('button', { type: 'button', className: 'btn', textContent: 'Stop' });
-		const actions = el('div', { className: 'ld-actions' }, [time, el('span', { className: 'spacer' }), stop]);
+		const hide = el('button', { type: 'button', className: 'btn', textContent: 'Show the map', title: 'Keep loading in the corner and look at the map', hidden: true });
+		const actions = el('div', { className: 'ld-actions' }, [time, el('span', { className: 'spacer' }), hide, stop]);
 		const card = el('div', { className: 'ld-card glass-card', ariaLive: 'polite' }, [
 			el('span', { className: 'ld-mark brand-mark', ariaHidden: 'true' }), title, phaseText, track, count, detail, steps, notes, actions
 		]);
@@ -410,6 +554,13 @@
 		const shown = new Set();
 		let timer = null;
 		let finished = false;
+		let last = first || null;
+
+		hide.addEventListener('click', () => {
+			if (!last || last.state !== 'running') return;
+			closeLoading();
+			toCorner(last);
+		});
 
 		stop.addEventListener('click', async () => {
 			if (finished) return;
@@ -454,6 +605,14 @@
 		}
 
 		function draw(s) {
+			last = s;
+			// Past the checks: the map opens, and loading goes on in the corner.
+			if (!fromCorner && pastChecks(s) && earlyDone !== s.started) {
+				closeLoading();
+				toCorner(s);
+				return;
+			}
+			hide.hidden = !pastChecks(s);
 			const phases = s.phases || [];
 			const index = Math.max(0, phases.findIndex((p) => p.id === s.phase));
 			steps.replaceChildren(...phases.map((p, i) => {
@@ -494,6 +653,7 @@
 			if (s.state === 'done') {
 				const sum = s.summary || {};
 				title.textContent = 'All done';
+				hide.hidden = true;
 				bar.style.width = '100%';
 				phaseText.textContent = `${numFmt.format(sum.total || 0)} photos and videos on the map, ${numFmt.format(sum.trips || 0)} trips.`;
 				const bits = [`${numFmt.format(sum.added || 0)} new`];
@@ -503,6 +663,18 @@
 				if (sum.skipped) bits.push(`${numFmt.format(sum.skipped)} could not be read`);
 				if (sum.duplicates) bits.push(`${numFmt.format(sum.duplicates)} exact copies (see Settings)`);
 				count.textContent = bits.join(' · ');
+				if (!sum.total) {
+					// Nothing on the map: say why, and do not go back to the start as if nothing happened.
+					title.textContent = 'No photos on the map';
+					phaseText.textContent = emptyReason(sum.lastImport) || 'The import is done, but none of the photos and videos could be put on the map.';
+					card.classList.add('failed');
+					if (!notes.hidden) notes.open = true;
+					const settingsBtn = el('button', { type: 'button', className: 'btn', textContent: 'Settings', on: { click: () => { closeLoading(); openSettings(); } } });
+					const ok = el('button', { type: 'button', className: 'btn primary', textContent: 'OK', on: { click: () => location.reload() } });
+					actions.replaceChildren(time, el('span', { className: 'spacer' }), settingsBtn, ok);
+					ok.focus();
+					return;
+				}
 				const show = el('button', { type: 'button', className: 'btn primary', textContent: 'Show the map', on: { click: () => location.reload() } });
 				actions.replaceChildren(time, el('span', { className: 'spacer' }), show);
 				show.focus();
@@ -543,7 +715,8 @@
 		try {
 			const status = await api('/api/import');
 			if (status.state === 'running') {
-				showLoading(status);
+				if (pastChecks(status)) toCorner(status);
+				else showLoading(status);
 				return true;
 			}
 		} catch {
@@ -552,5 +725,32 @@
 		return false;
 	}
 
-	window.photoLibrary = { openSettings, checkImport, showLoading };
+	// ---------- an empty map: why, and what to do ----------
+
+	// Why the last import put nothing on the map, in one or two sentences.
+	function emptyReason(last) {
+		if (!last) return '';
+		const n = (x) => numFmt.format(x || 0);
+		if (!last.files) return 'No photos or videos were found in the chosen folders.';
+		const parts = [];
+		if (last.unread) {
+			parts.push(`${n(last.unread)} of the ${n(last.files)} photos and videos could not be read. The notes of the import say more.`);
+		}
+		if (last.noPlace) {
+			parts.push(last.noPlace === last.files
+				? `None of the ${n(last.files)} photos and videos has a location (GPS) in it.`
+				: `${n(last.noPlace)} of the ${n(last.files)} photos and videos have no location (GPS) in them.`);
+			parts.push('Only photos with a location can be shown on the map. On a phone, turn on location in the camera settings.');
+		}
+		return parts.join(' ');
+	}
+
+	window.photoLibrary = { openSettings, checkImport, showLoading, emptyReason };
+	// The running version next to the name.
+	fetch('/api/version', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+		const tag = document.getElementById('appVersion');
+		if (!tag || !d || !d.version) return;
+		tag.textContent = `v${d.version}`;
+		tag.title = `Photo map ${d.version}`;
+	}, () => {});
 })();
