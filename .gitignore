@@ -5,9 +5,5 @@ cert/
 # Your settings and folders
 .env
 
-# Left over from the older layout
-https/
-tools/data/
-
 node_modules/
 *.DS_Store

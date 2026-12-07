@@ -9,15 +9,13 @@
 // reload the page afterwards.
 
 require('../lib/env').loadEnv();
-const { openDb, migrate } = require('../lib/db');
+const { openDb } = require('../lib/db');
 const { createImporter, UserError } = require('../lib/importer');
 const settings = require('../lib/settings');
 
 const paths = require('../lib/paths');
-const { BASE, DATA } = paths;
 
 const store = openDb(paths.db);
-migrate(store, BASE, DATA);
 const importer = createImporter(store, paths);
 const current = settings.current();
 if (!current.photosDirs.length && !current.videosDirs.length) {

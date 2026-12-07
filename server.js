@@ -15,7 +15,7 @@ const https = require('node:https');
 const path = require('node:path');
 require('./lib/env').loadEnv();
 const { createHandler, listenOptions } = require('./lib/static-server');
-const { openDb, migrate } = require('./lib/db');
+const { openDb } = require('./lib/db');
 const { createImporter } = require('./lib/importer');
 const { createApi } = require('./lib/api');
 
@@ -24,7 +24,6 @@ const { BASE, DATA } = paths;
 
 fs.mkdirSync(DATA, { recursive: true, mode: 0o700 });
 const store = openDb(paths.db);
-migrate(store, BASE, DATA);
 const importer = createImporter(store, paths);
 
 const { port, host } = listenOptions(8450);
