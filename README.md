@@ -92,6 +92,22 @@ The settings screen writes them to `.env` (ignored by git). You can also edit it
 
 Changing `HOST` or `PORT` needs a restart of the server.
 
+## Import a disk
+
+*＋ Import a disk* (top of the side panel, or Settings → From a disk) copies the photos and videos
+from a disk, USB stick or memory card (on a Mac under `/Volumes`, on Linux under `/media` or `/mnt`)
+to your photo and video folders, and then loads them onto the map. The disk is only read.
+
+- **Sort by year and month** (on by default): each photo goes into a folder like `2024/2024-07`,
+  by the same date rules as the map (below); a file with no date at all, not even a file date,
+  goes to `No date`. Off: the folders are kept as they are on the disk, under the disk's name.
+- By default it copies to your first photo and video folder; *Change…* picks other ones, which
+  are then added to the map's folders. The choice is remembered (`PHOTO_DEST`, `VIDEO_DEST`, `BY_DATE`).
+- Nothing is overwritten. A photo that is already there (same name and content) is skipped, so
+  importing the same disk again only copies what is new. A different photo with the same name gets " (2)".
+- A photo that is on the disk twice is copied once, and one that is already in your folders under
+  another name is not copied again; the notes list them.
+
 ## What happens when photos load
 
 1. The folders are searched for photos and videos (`.jpg .heic .png .tif .webp .mov .mp4 .m4v .mpg ...`).
