@@ -362,9 +362,12 @@
 
 		// Is file inside root? (C:\temp\fototest, not C:\temp\fototest2)
 		const inRoot = (file, root) => file.startsWith(root) && (/[\\/]$/.test(root) || /[\\/]/.test(file.charAt(root.length)));
+		// Shown from the photo or video folder's own name on (pix/2026/..., vids/2026/...).
 		const shortPath = (file, roots) => {
 			const root = roots.find((r) => inRoot(file, r));
-			return root ? file.slice(root.length).replace(/^[\\/]/, '') : file;
+			if (!root) return file;
+			const parent = root.replace(/[\\/]+$/, '').replace(/[\\/][^\\/]*$/, '');
+			return file.slice(parent.length).replace(/^[\\/]/, '');
 		};
 
 		check.addEventListener('click', async () => {
@@ -426,7 +429,7 @@
 
 				body.replaceChildren(
 					el('p', { textContent: `${numFmt.format(r.extra)} extra cop${r.extra === 1 ? 'y' : 'ies'} of ${numFmt.format(r.groups.length)} photo${r.groups.length === 1 ? '' : 's'} and videos, ${bytes(r.bytes)} in all. ` +
-						'For each, the copy in a named folder (not a date folder) with the original name is kept.' }),
+						'For each, half of a Live Photo is kept, then the copy in a named folder (not a date folder) with the original name.' }),
 					list,
 					move
 				);
