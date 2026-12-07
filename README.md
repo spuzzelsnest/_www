@@ -175,6 +175,11 @@ npm run short-extensions -- --apply
 
 ## Your data
 
+**Settings → Start over** (*Clean up and start over…*) empties photomaps after you confirm: the
+map, trips, favourites, captions, the file list and its hashes, and the pictures made for the map.
+A copy of the database goes to `data/backup/` first. Your photos and videos, and the folders in
+the settings, are not touched; *Look for new photos* then loads everything again from the start.
+
 Everything the app makes is in `data/` (ignored by git):
 
 - `photomap.db`: the database (SQLite): photos on the map, the files they came from with their
