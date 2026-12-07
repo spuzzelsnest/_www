@@ -8,7 +8,7 @@
 //   npm run short-extensions -- --apply    rename them
 //
 // A file is never overwritten: if the short name is already taken (in any case), it is left as
-// it is. The photo map's database follows the new names, so nothing is read again, and every
+// it is. photomaps' database follows the new names, so nothing is read again, and every
 // rename is added to data/moves.tsv. It does not run while an import runs.
 
 require('../lib/env').loadEnv();

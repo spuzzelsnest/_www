@@ -1,4 +1,4 @@
-# Photo map
+# photomaps
 
 A map of your own photos and videos. Choose your folders, and every photo or video that has a
 location shows up where you took it. It runs on your own computer: your photos are not uploaded
@@ -37,7 +37,7 @@ The installer asks before it changes anything, and then:
    checked against its checksum. That last way needs no admin rights.
 2. **exiftool and ffmpeg**: installs them with winget, Homebrew, apt, dnf, pacman or zypper.
 3. **Settings**: makes `.env` (only this computer, port 8450).
-4. **Start**: runs the photo map in the background and again every time you log in (a scheduled
+4. **Start**: runs photomaps in the background and again every time you log in (a scheduled
    task on Windows, launchd on a Mac, a systemd user service on Linux), and opens it in your browser.
 
 Add `--yes` (`-Yes` on Windows) to answer yes to everything. Run the installer again at any time;
@@ -131,7 +131,7 @@ The content hash keeps the map right when files move:
   photo. It keeps its place on the map, its favourite and its caption; only its folder changes.
 - **Exact copies**: files with the same hash show once on the map. `npm run duplicates` prints
   them all (`--tsv` for other tools). Settings → Duplicates → *Check for duplicates* lists them with
-  the copy that is kept: one in a named folder (`Barcelona`) before one in a date folder (`2026`),
+  the copy that is kept: half of a Live Photo, then one in a named folder (`Barcelona`) before one in a date folder (`2026`, `2010-unknown-month`) or a folder for copies (`dubbels`, `_Outs`),
   and the original name before `(2)`, `copy` or a random name like `2AC1BD1E-....MP4`. Only after
   you confirm are the other copies moved to a `_photomaps-duplicates` folder inside the same photo
   or video folder. Each one is hashed again first, with the copy that is kept, and only moved

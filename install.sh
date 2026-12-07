@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Installs the photo map on macOS or Linux, and starts it.
+# Installs photomaps on macOS or Linux, and starts it.
 #
-#   ./install.sh              install what is missing, start the photo map, open it in the browser
+#   ./install.sh              install what is missing, start photomaps, open it in the browser
 #   ./install.sh --yes        the same, answering yes to every question
 #   ./install.sh --uninstall  stop it and remove the automatic start (your photos and data/ stay)
 #
@@ -10,7 +10,7 @@
 #      the official build from nodejs.org into runtime/ in this folder, checked against its checksum)
 #   2. exiftool and ffmpeg, with your package manager (brew, apt, dnf, pacman or zypper)
 #   3. .env with the default settings (folders are chosen in the app)
-#   4. starts the photo map when you log in (launchd on a Mac, a systemd user service on Linux)
+#   4. starts photomaps when you log in (launchd on a Mac, a systemd user service on Linux)
 set -euo pipefail
 
 APP="$(cd "$(dirname "$0")" && pwd)"
@@ -147,7 +147,7 @@ elif ask "Download Node.js 24 from nodejs.org into $APP/runtime (no admin rights
 	node_ok || { echo "Node.js did not install." >&2; exit 1; }
 	ok "Node.js $(node --version) in runtime/"
 else
-	echo "The photo map needs Node.js 22.13 or newer: https://nodejs.org" >&2
+	echo "photomaps needs Node.js 22.13 or newer: https://nodejs.org" >&2
 	exit 1
 fi
 NODE="$(command -v node)"
@@ -177,7 +177,7 @@ elif ask "Install ${missing[*]} with $PM${SUDO:+ (asks for your password)}?"; th
 	command -v ffmpeg >/dev/null || warn "ffmpeg did not install: videos are left out, and on Linux also photos."
 	ok "exiftool and ffmpeg installed"
 else
-	echo "The photo map needs exiftool (and ffmpeg for videos). Install them and run this script again." >&2
+	echo "photomaps needs exiftool (and ffmpeg for videos). Install them and run this script again." >&2
 	exit 1
 fi
 
@@ -188,7 +188,7 @@ if [ -f "$APP/.env" ]; then
 else
 	umask 077
 	cat > "$APP/.env" <<'EOF'
-# Photo map settings. The folders are chosen on the settings screen; see .env.example for all options.
+# photomaps settings. The folders are chosen on the settings screen; see .env.example for all options.
 HOST=127.0.0.1
 PORT=8450
 VIDEO_COPIES=1
@@ -206,7 +206,7 @@ URL="$SCHEME://localhost:$PORT/"
 say "4/4 Start"
 started=0
 if [ "$PLATFORM" = mac ]; then
-	if ask "Start the photo map now, and every time you log in?"; then
+	if ask "Start photomaps now, and every time you log in?"; then
 		plist="$HOME/Library/LaunchAgents/$LABEL.plist"
 		mkdir -p "$HOME/Library/LaunchAgents" "$APP/data"
 		# Paths are escaped for the XML file.
@@ -240,12 +240,12 @@ EOF
 		echo "  Restart: launchctl kickstart -k gui/$(id -u)/$LABEL    Stop for good: ./install.sh --uninstall"
 	fi
 elif command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then
-	if ask "Start the photo map now, and every time you log in?"; then
+	if ask "Start photomaps now, and every time you log in?"; then
 		unit="$HOME/.config/systemd/user/$NAME.service"
 		mkdir -p "$(dirname "$unit")"
 		cat > "$unit" <<EOF
 [Unit]
-Description=Photo map
+Description=photomaps
 After=network-online.target
 
 [Service]
@@ -279,9 +279,9 @@ for _ in $(seq 1 30); do
 	sleep 0.5
 done
 if curl -fsk -o /dev/null "$URL"; then
-	say "The photo map is running: $URL"
+	say "photomaps is running: $URL"
 	if [ "$PLATFORM" = mac ]; then open "$URL"; elif command -v xdg-open >/dev/null; then xdg-open "$URL" >/dev/null 2>&1 || true; fi
 else
-	warn "The photo map did not answer on $URL yet. Look in the log for the reason."
+	warn "photomaps did not answer on $URL yet. Look in the log for the reason."
 	exit 1
 fi

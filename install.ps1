@@ -1,4 +1,4 @@
-# Installs the photo map on Windows 10 or 11, and starts it. Run install.cmd (double-click), or:
+# Installs photomaps on Windows 10 or 11, and starts it. Run install.cmd (double-click), or:
 #
 #   powershell -ExecutionPolicy Bypass -File install.ps1              install, start, open in the browser
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Yes         the same, answering yes to every question
@@ -9,13 +9,14 @@
 #      official build from nodejs.org into runtime\ in this folder (checked against its checksum)
 #   2. exiftool and ffmpeg, with winget
 #   3. .env with the default settings (folders are chosen in the app)
-#   4. starts the photo map when you log in (a scheduled task, no window)
+#   4. starts photomaps when you log in (a scheduled task, no window)
 
 param([switch]$Yes, [switch]$Uninstall)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $App = Split-Path -Parent $MyInvocation.MyCommand.Path
+# The task keeps its first name, so installing again or uninstalling finds an existing install.
 $TaskName = 'Photo map'
 
 function Say($text) { Write-Host ""; Write-Host $text -ForegroundColor White }
@@ -88,7 +89,7 @@ if (Node-Ok) {
 	if (-not (Node-Ok)) { throw 'Node.js did not install.' }
 	Ok "Node.js $(node --version) in runtime\"
 } else {
-	throw 'The photo map needs Node.js 22.13 or newer: https://nodejs.org'
+	throw 'photomaps needs Node.js 22.13 or newer: https://nodejs.org'
 }
 $Node = (Get-Command node).Source
 
@@ -113,7 +114,7 @@ if ($missing.Count -eq 0) {
 	if (-not (Has 'ffmpeg')) { Warn 'ffmpeg did not install: without it no pictures can be made on Windows.' }
 	Ok 'exiftool and ffmpeg installed'
 } else {
-	throw 'The photo map needs exiftool and ffmpeg. Install them and run install.cmd again.'
+	throw 'photomaps needs exiftool and ffmpeg. Install them and run install.cmd again.'
 }
 
 # ---- 3. settings ----
@@ -123,7 +124,7 @@ if (Test-Path $envFile) {
 	Ok '.env is there (change it on the settings screen)'
 } else {
 	@(
-		'# Photo map settings. The folders are chosen on the settings screen; see .env.example for all options.',
+		'# photomaps settings. The folders are chosen on the settings screen; see .env.example for all options.',
 		'HOST=127.0.0.1',
 		'PORT=8450',
 		'VIDEO_COPIES=1'
@@ -138,7 +139,7 @@ $url = "${scheme}://localhost:$port/"
 
 # ---- 4. start ----
 Say '4/4 Start'
-if (-not (Ask 'Start the photo map now, and every time you log in?')) {
+if (-not (Ask 'Start photomaps now, and every time you log in?')) {
 	Write-Host "  Start it yourself whenever you want it: double-click start.cmd"
 	exit 0
 }
@@ -148,7 +149,7 @@ $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
 Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Stop-ScheduledTask -ErrorAction SilentlyContinue
-Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Description 'Photo map server' -Force | Out-Null
+Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Description 'photomaps server' -Force | Out-Null
 Start-ScheduledTask -TaskName $TaskName
 Ok "Runs in the background and starts when you log in (Task Scheduler: '$TaskName')"
 Write-Host "  Restart: Stop-ScheduledTask '$TaskName'; Start-ScheduledTask '$TaskName'    Stop for good: install.cmd -Uninstall"
@@ -167,9 +168,9 @@ for ($i = 0; $i -lt 30 -and -not $up; $i++) {
 	}
 }
 if ($up) {
-	Say "The photo map is running: $url"
+	Say "photomaps is running: $url"
 	Start-Process $url
 } else {
-	Warn "The photo map did not answer on $url yet. Run start.cmd to see why."
+	Warn "photomaps did not answer on $url yet. Run start.cmd to see why."
 	exit 1
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// The photo map: one server for the page, the API and the web copies of your photos.
+// photomaps: one server for the page, the API and the web copies of your photos.
 //
 //   node server.js        (or: npm start)
 //
@@ -61,7 +61,7 @@ server.on('error', (err) => {
 });
 server.listen(port, host, () => {
 	const shown = host === '0.0.0.0' || host === '::' ? 'localhost' : host;
-	console.log(`Photo map: ${scheme}://${shown}:${port}/  (${store.itemCount()} photos and videos)`);
+	console.log(`photomaps: ${scheme}://${shown}:${port}/  (${store.itemCount()} photos and videos)`);
 	if (!process.env.PHOTOS_DIR && !process.env.VIDEOS_DIR) console.log('No folders chosen yet: open the page and pick them in Settings.');
 });
 

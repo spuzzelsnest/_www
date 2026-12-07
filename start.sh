@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the photo map in this terminal (Ctrl+C stops it).
+# Starts photomaps in this terminal (Ctrl+C stops it).
 cd "$(dirname "$0")"
 export PATH="$PWD/runtime/node/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 # Homebrew's node@24 and the like are not on PATH by themselves.
