@@ -837,6 +837,7 @@
 		wire();
 		const library = window.photoLibrary;
 		$('settingsBtn').addEventListener('click', () => library && library.openSettings());
+		$('importBtn').addEventListener('click', () => library && library.openImport());
 		try {
 			const response = await fetch('/api/photos', { cache: 'no-cache' });
 			if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -879,7 +880,8 @@
 			$('pane').replaceChildren(el('div', { className: 'empty' }, [
 				reason ? el('p', { className: 'empty-reason', textContent: reason }) : null,
 				el('p', { textContent: 'Choose the folders with your photos and videos, and they show up here.' }),
-				el('button', { type: 'button', className: 'btn primary', textContent: 'Choose folders', on: { click: () => library && library.openSettings() } })
+				el('button', { type: 'button', className: 'btn primary', textContent: 'Choose folders', on: { click: () => library && library.openSettings() } }),
+				el('button', { type: 'button', className: 'btn link', textContent: 'Or import a disk', on: { click: () => library && library.openImport() } })
 			]));
 			// First visit: go straight to the settings.
 			if (library && !last) library.openSettings({ welcome: true });

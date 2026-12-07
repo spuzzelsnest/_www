@@ -556,3 +556,11 @@ body.importing #timeline { left: 324px; }
   #corner { left: 8px; right: 8px; width: auto; bottom: 120px; }
   body.importing #timeline { left: 8px; }
 }
+
+/* Import a disk */
+.import-btn { width: 100%; margin: 10px 0 2px; }
+.btn.big { padding: 12px 20px; font-size: 15px; }
+.fp-icon.disk { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
+  background: radial-gradient(circle, #0b0d12 0 18%, #c7ccd6 20% 60%, #8d94a1 62%); }
+.folder-row.dest .btn { margin-left: auto; }
+.import .modal-body { display: grid; gap: 4px; }

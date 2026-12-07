@@ -304,6 +304,11 @@
 				welcome ? null : el('button', { type: 'button', className: 'icon-btn', ariaLabel: 'Close', textContent: '×', on: { click: close } })
 			]),
 			el('div', { className: 'modal-body' }, [
+				welcome ? null : el('section', { className: 'set-section' }, [
+					el('h3', { textContent: 'From a disk' }),
+					el('p', { className: 'muted hint', textContent: 'Photos and videos on a disk, USB stick or memory card are copied to your photo and video folders first, by year and month if you like, then put on the map.' }),
+					el('button', { type: 'button', className: 'btn', textContent: '＋ Import a disk…', on: { click: () => { close(); openImport(); } } })
+				]),
 				folderList('photos', 'Photo folders', 'Folders inside them are included too.'),
 				folderList('videos', 'Video folders', 'Videos with a location show on the map as well.'),
 				el('section', { className: 'set-section' }, [
@@ -331,7 +336,8 @@
 				]),
 				duplicatesSection(data.duplicates, close),
 				el('section', { className: 'set-section' }, [
-					el('h3', { textContent: 'Tools on this computer' }),
+					el('h3', { textContent: 'Version and tools' }),
+					el('p', { className: 'muted hint', textContent: `photomaps ${data.version || ''}. exiftool reads the dates and places of the photos; ffmpeg makes the pictures and videos. To update photomaps: git pull, then restart it.` }),
 					el('ul', { className: 'tools-list' }, [
 						tool('exiftool', data.tools.exiftool, 'brew install exiftool'),
 						tool('ffmpeg', data.tools.ffmpeg, 'brew install ffmpeg'),
@@ -443,6 +449,134 @@
 		return el('section', { className: 'set-section' }, [el('h3', { textContent: 'Duplicates' }), intro, check, body]);
 	}
 
+	// ---------- import a disk ----------
+
+	let importOpen = false;
+
+	async function openImport() {
+		if (importOpen) return;
+		importOpen = true;
+		const card = el('div', { className: 'modal glass-card import' }, el('p', { className: 'muted', textContent: 'Loading…' }));
+		const overlay = el('div', { className: 'modal-back', role: 'dialog', ariaModal: 'true', ariaLabel: 'Import a disk' }, card);
+		const close = () => {
+			overlay.remove();
+			importOpen = false;
+		};
+		trapFocus(overlay, close);
+		document.body.append(overlay);
+
+		let data;
+		try {
+			data = await api('/api/settings');
+		} catch (err) {
+			card.replaceChildren(el('p', { className: 'form-error', textContent: err.message }),
+				el('button', { type: 'button', className: 'btn', textContent: 'Close', on: { click: close } }));
+			return;
+		}
+
+		const sources = [];
+		const dest = { photos: data.photoDest, videos: data.videoDest };
+		const error = el('p', { className: 'form-error', role: 'alert', hidden: true });
+		const go = el('button', { type: 'button', className: 'btn primary', textContent: 'Copy and show on the map', disabled: true });
+		const byDate = el('input', { type: 'checkbox', checked: data.byDate !== false, id: 'impByDate' });
+
+		const sourceBox = el('div', { className: 'folder-list' });
+		const drawSources = () => {
+			sourceBox.replaceChildren(
+				...sources.map((src, i) => el('div', { className: 'folder-row' }, [
+					el('span', { className: 'fp-icon disk', ariaHidden: 'true' }),
+					el('span', { className: 'folder-path', title: src.path }, [
+						el('b', { textContent: src.path.split(/[\\/]/).filter(Boolean).pop() || src.path }),
+						el('small', { className: 'muted', textContent: src.count || 'Counting photos and videos…' })
+					]),
+					el('button', { type: 'button', className: 'icon-btn small', textContent: '×', ariaLabel: `Remove ${src.path}`, title: 'Remove',
+						on: { click: () => { sources.splice(i, 1); drawSources(); } } })
+				])),
+				el('button', { type: 'button', className: sources.length ? 'btn add' : 'btn primary add big', textContent: sources.length ? '+ Add another disk or folder' : 'Choose the disk…', on: { click: addSource } })
+			);
+			go.disabled = !sources.length;
+		};
+
+		async function addSource() {
+			const dir = await pickFolder(sources.length ? sources[sources.length - 1].path : undefined, 'Choose the disk (or folder) with the photos and videos');
+			if (!dir || sources.some((s) => s.path === dir)) return;
+			const src = { path: dir, count: '' };
+			sources.push(src);
+			drawSources();
+			try {
+				const c = await api(`/api/count?path=${encodeURIComponent(dir)}`);
+				const bits = [];
+				bits.push(`${numFmt.format(c.photos)} photo${c.photos === 1 ? '' : 's'}`);
+				bits.push(`${numFmt.format(c.videos)} video${c.videos === 1 ? '' : 's'}`);
+				src.count = `${bits.join(', ')}${c.partial ? ' or more' : ''} · ${bytes(c.bytes)}${c.photos + c.videos ? '' : ' (none found here)'}`;
+			} catch (err) {
+				src.count = err.message;
+			}
+			drawSources();
+		}
+
+		const destRow = (kind, label) => {
+			const row = el('div', { className: 'folder-row dest' });
+			const draw = () => row.replaceChildren(
+				el('span', { className: 'fp-icon folder', ariaHidden: 'true' }),
+				el('span', { className: 'folder-path', title: dest[kind] }, [el('b', { textContent: label }), el('small', { className: 'muted', textContent: dest[kind] })]),
+				el('button', { type: 'button', className: 'btn small', textContent: 'Change…', on: { click: async () => {
+					const dir = await pickFolder(dest[kind], `Where should the ${kind} go?`);
+					if (dir) { dest[kind] = dir; draw(); }
+				} } })
+			);
+			draw();
+			return row;
+		};
+
+		go.addEventListener('click', async () => {
+			error.hidden = true;
+			go.disabled = true;
+			try {
+				const status = await api('/api/copy', { method: 'POST', body: JSON.stringify({
+					sources: sources.map((s) => s.path), photoDest: dest.photos, videoDest: dest.videos, byDate: byDate.checked
+				}) });
+				close();
+				showLoading(status);
+			} catch (err) {
+				error.textContent = err.message;
+				error.hidden = false;
+				go.disabled = false;
+			}
+		});
+
+		drawSources();
+		card.replaceChildren(
+			el('header', { className: 'modal-head' }, [
+				el('div', {}, [
+					el('h2', { textContent: 'Import a disk' }),
+					el('p', { className: 'muted', textContent: 'Copies the photos and videos from a disk, USB stick or memory card (on a Mac under /Volumes) to your photo and video folders, and puts every one with a location on the map. The disk itself is only read.' })
+				]),
+				el('button', { type: 'button', className: 'icon-btn', ariaLabel: 'Close', textContent: '×', on: { click: close } })
+			]),
+			el('div', { className: 'modal-body' }, [
+				el('section', { className: 'set-section' }, [el('h3', { textContent: '1. From' }), sourceBox]),
+				el('section', { className: 'set-section' }, [
+					el('h3', { textContent: '2. To' }),
+					el('div', { className: 'folder-list' }, [destRow('photos', 'Photos'), destRow('videos', 'Videos')]),
+					el('label', { className: 'switch', htmlFor: 'impByDate' }, [
+						byDate,
+						el('span', {}, [el('b', { textContent: 'Sort by year and month' }),
+							el('span', { className: 'muted', textContent: 'Puts them in folders like 2024 › 2024-07. Off: keeps the folders as they are on the disk.' })])
+					]),
+					el('p', { className: 'muted hint', textContent: 'Nothing is overwritten. Photos that are already there are skipped, so importing the same disk again only copies what is new.' })
+				]),
+				error
+			]),
+			el('footer', { className: 'modal-foot' }, [
+				el('span', { className: 'spacer' }),
+				el('button', { type: 'button', className: 'btn', textContent: 'Cancel', on: { click: close } }),
+				go
+			])
+		);
+		go.focus();
+	}
+
 	// ---------- the corner: loading goes on while the map is shown ----------
 
 	let corner = null;
@@ -513,7 +647,7 @@
 	const EARLY_AFTER = 'read';
 	let earlyDone = null;   // the import (its start time) that already went to the corner
 
-	const ORDER = ['find', 'sort', 'read', 'hash', 'dates', 'pictures', 'videos', 'places', 'save'];
+	const ORDER = ['copy', 'find', 'sort', 'read', 'hash', 'dates', 'pictures', 'videos', 'places', 'save'];
 	function pastChecks(s) {
 		return s.state === 'running' && ORDER.indexOf(s.phase) > ORDER.indexOf(EARLY_AFTER);
 	}
@@ -660,6 +794,10 @@
 				bar.style.width = '100%';
 				phaseText.textContent = `${numFmt.format(sum.total || 0)} photos and videos on the map, ${numFmt.format(sum.trips || 0)} trips.`;
 				const bits = [`${numFmt.format(sum.added || 0)} new`];
+				if (sum.copied) bits.unshift(`${numFmt.format(sum.copied.copied)} copied from the disk${sum.copied.skipped ? ` (${numFmt.format(sum.copied.skipped)} were already there)` : ''}`);
+				const dup = sum.copied && sum.copied.duplicates;
+				if (dup && dup.onDisk) bits.push(`${numFmt.format(dup.onDisk)} duplicate${dup.onDisk === 1 ? '' : 's'} on the disk, copied once (see Notes)`);
+				if (dup && dup.alreadyThere) bits.push(`${numFmt.format(dup.alreadyThere)} already in your folders under another name, not copied (see Notes)`);
 				if (sum.removed) bits.push(`${numFmt.format(sum.removed)} taken off the map`);
 				if (sum.moved) bits.push(`${numFmt.format(sum.moved)} moved to their own folder`);
 				if (sum.recognised) bits.push(`${numFmt.format(sum.recognised)} found again at a new place`);
@@ -748,7 +886,7 @@
 		return parts.join(' ');
 	}
 
-	window.photoLibrary = { openSettings, checkImport, showLoading, emptyReason };
+	window.photoLibrary = { openSettings, openImport, checkImport, showLoading, emptyReason };
 	// The running version next to the name.
 	fetch('/api/version', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
 		const tag = document.getElementById('appVersion');
