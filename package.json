@@ -1,6 +1,6 @@
 {
   "name": "photomaps",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "A map of your own photos and videos: pick your folders, see where you took them. Runs on your own computer, no dependencies.",
   "type": "commonjs",
   "private": true,
