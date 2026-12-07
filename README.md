@@ -2,7 +2,8 @@
 
 A map of your own photos and videos. Choose your folders, and every photo or video that has a
 location shows up where you took it. It runs on your own computer: your photos are not uploaded
-anywhere, and your files are only read, never changed or moved.
+anywhere, and your files are only read, never changed. (Only if you turn on `SORT_MEDIA` does it
+move videos out of photo folders, and photos out of video folders.)
 
 - Photo pins and mosaic clusters (click a cluster to zoom in, or to open it when the photos share one spot)
 - Full-screen viewer with filmstrip, slideshow, playable videos, keyboard (← → space Esc) and swipe
@@ -79,6 +80,7 @@ The settings screen writes them to `.env` (ignored by git). You can also edit it
 | `PHOTOS_DIR` | Folder(s) with your photos; folders inside them too. Several: separate with a comma. `~` is your home folder. |
 | `VIDEOS_DIR` | Folder(s) with your videos, the same way. |
 | `VIDEO_COPIES` | `1`: make a copy of each video that plays in every browser (slow the first time). `0`: don't. |
+| `SORT_MEDIA` | `1`: move a video found in a photo folder to the same subfolder of the video folder (`pix/2026/Munchen/a.mov` → `vids/2026/Munchen/a.mov`), and a photo in a video folder to the photo folder. `0` (default): don't. |
 | `HOST` | `127.0.0.1` (default): only this computer. `0.0.0.0`: everyone on your home network. |
 | `PORT` | The server's port (default 8450). |
 | `HTTPS_KEY_PASSPHRASE` | Only if you gave the certificate key a passphrase. |
@@ -87,8 +89,14 @@ Changing `HOST` or `PORT` needs a restart of the server.
 
 ## What happens when photos load
 
-1. The folders are searched for photos and videos (`.jpg .heic .png .tif .webp .mov .mp4 .m4v ...`).
+1. The folders are searched for photos and videos (`.jpg .heic .png .tif .webp .mov .mp4 .m4v .mpg ...`).
    Hidden folders, Synology `@eaDir` thumbnails and recycle bins are skipped.
+   With `SORT_MEDIA=1`, videos in a photo folder and photos in a video folder are moved to the
+   same subfolder of the other folder (the first photo folder goes with the first video folder).
+   A file is never overwritten: if the new place is taken it stays where it is. A video with a
+   photo of the same name next to it (an iPhone Live Photo) stays with its photo. Across drives
+   the file is copied, checked by its hash, and only then removed. Every move is listed in
+   `data/moves.tsv`, and the database follows the file, so it is not read again.
 2. exiftool reads the date, location and camera, only of files that are new or changed.
 3. Every file gets a content hash (BLAKE2b, 20 bytes), once; after that only new or changed
    files are hashed. On a big library the first time this reads every file, so it takes a while.
@@ -118,6 +126,15 @@ npm run import-hashes -- bio_now.tsv /Volumes/_BU/_BIO
 ```
 
 A hash from the list is only used for a file with exactly the same path and size.
+
+Files named `.jpeg` or `.mpeg`? This gives them the usual `.jpg` and `.mpg` (the case is kept:
+`IMG_1.JPEG` -> `IMG_1.JPG`). Without `--apply` it only lists them. A name that is already taken
+is left alone, renames go into `data/moves.tsv`, and the database follows, so nothing is read again:
+
+```bash
+npm run short-extensions
+npm run short-extensions -- --apply
+```
 
 ## Your data
 
