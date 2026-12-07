@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Creates a self-signed certificate for the photo map server in cert/ (npm run cert).
+# Creates a self-signed certificate for the photomaps server in cert/ (npm run cert).
 #
 # Optional environment variables:
 #   CERT_HOSTS            extra names/IPs for the certificate, e.g. "myhost.local,192.168.1.10"

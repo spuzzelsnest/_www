@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Loads the photos and videos of the folders in .env into the photo map, from the command line:
+// Loads the photos and videos of the folders in .env into photomaps, from the command line:
 //
 //   npm run import
 //

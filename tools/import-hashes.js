@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Fills the photo map's hash list from a list you already have, so the next import does not
+// Fills photomaps' hash list from a list you already have, so the next import does not
 // have to read those files again to hash them:
 //
 //   npm run import-hashes -- LIST.tsv FOLDER

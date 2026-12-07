@@ -1,6 +1,6 @@
 'use strict';
 
-// Settings screen, folder picker and loading screen of the photo map.
+// Settings screen, folder picker and loading screen of photomaps.
 // Talks to /api/settings, /api/folders and /api/import; everything is built as DOM nodes
 // with text, never as HTML. photomap.js calls window.photoLibrary.
 
@@ -199,7 +199,7 @@
 					el('h2', { textContent: 'Settings' }),
 					el('button', { type: 'button', className: 'icon-btn', ariaLabel: 'Close', textContent: '×', on: { click: close } })
 				]),
-				el('p', { textContent: err.status === 403 ? 'Settings can only be changed on the computer that runs the photo map. Open it there, at localhost.' : err.message })
+				el('p', { textContent: err.status === 403 ? 'Settings can only be changed on the computer that runs photomaps. Open it there, at localhost.' : err.message })
 			);
 			return;
 		}
@@ -243,7 +243,7 @@
 		const sortMedia = el('input', { type: 'checkbox', checked: data.sortMedia, id: 'setSortMedia' });
 		const share = el('input', { type: 'checkbox', checked: data.host === '0.0.0.0', id: 'setShare' });
 		const port = el('input', { type: 'number', min: 1024, max: 65535, value: data.port, id: 'setPort', className: 'port' });
-		const restartNote = el('p', { className: 'muted hint', hidden: true, textContent: 'Restart the photo map to use the new sharing settings (see the README).' });
+		const restartNote = el('p', { className: 'muted hint', hidden: true, textContent: 'Restart photomaps to use the new sharing settings (see the README).' });
 		const showRestart = () => { restartNote.hidden = share.checked === (data.listening.host === '0.0.0.0') && Number(port.value) === data.listening.port; };
 		share.addEventListener('change', showRestart);
 		port.addEventListener('input', showRestart);
@@ -296,7 +296,7 @@
 		card.replaceChildren(
 			el('header', { className: 'modal-head' }, [
 				el('div', {}, [
-					el('h2', { textContent: welcome ? 'Welcome to your photo map' : 'Settings' }),
+					el('h2', { textContent: welcome ? 'Welcome to photomaps' : 'Settings' }),
 					el('p', { className: 'muted', textContent: welcome
 						? 'Choose the folders with your photos and videos. Every photo with a location is put on the map. Your files are only read, never changed.'
 						: library })
@@ -429,7 +429,7 @@
 
 				body.replaceChildren(
 					el('p', { textContent: `${numFmt.format(r.extra)} extra cop${r.extra === 1 ? 'y' : 'ies'} of ${numFmt.format(r.groups.length)} photo${r.groups.length === 1 ? '' : 's'} and videos, ${bytes(r.bytes)} in all. ` +
-						'For each, half of a Live Photo is kept, then the copy in a named folder (not a date folder) with the original name.' }),
+						'For each, half of a Live Photo is kept, then the copy in a named folder (not a date folder, nor dubbels or _Outs) with the original name.' }),
 					list,
 					move
 				);
@@ -754,6 +754,6 @@
 		const tag = document.getElementById('appVersion');
 		if (!tag || !d || !d.version) return;
 		tag.textContent = `v${d.version}`;
-		tag.title = `Photo map ${d.version}`;
+		tag.title = `photomaps ${d.version}`;
 	}, () => {});
 })();

@@ -1,4 +1,4 @@
-# Your own photo map: database, web copies of your photos, city list (see README)
+# Your own photomaps: database, web copies of your photos, city list (see README)
 data/
 # HTTPS certificate (npm run cert)
 cert/
