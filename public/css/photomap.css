@@ -564,3 +564,7 @@ body.importing #timeline { left: 324px; }
   background: radial-gradient(circle, #0b0d12 0 18%, #c7ccd6 20% 60%, #8d94a1 62%); }
 .folder-row.dest .btn { margin-left: auto; }
 .import .modal-body { display: grid; gap: 4px; }
+
+/* Settings → Start over */
+.btn.danger { border-color: rgba(255, 138, 122, 0.5); color: #ff8a7a; }
+.btn.danger:hover { background: rgba(255, 138, 122, 0.12); }
