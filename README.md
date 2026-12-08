@@ -5,7 +5,8 @@ location shows up where you took it. It runs on your own computer: your photos a
 anywhere, and your files are only read, never changed. (Only if you turn on `SORT_MEDIA` does it
 move videos out of photo folders, and photos out of video folders; and Settings → Duplicates moves
 extra copies aside, only after you confirm.) The map libraries are served from `public/vendor/`,
-so nothing is loaded from a CDN; only the map tiles come from the internet.
+so nothing is loaded from a CDN; only the map tiles come from the internet. The hashing code
+(hash-wasm's BLAKE2b) is in `lib/vendor/`, so there is still nothing to `npm install`.
 
 - Photo pins and mosaic clusters (click a cluster to zoom in, or to open it when the photos share one spot)
 - Full-screen viewer with filmstrip, slideshow, playable videos, keyboard (← → space Esc) and swipe
@@ -128,6 +129,7 @@ to your photo and video folders, and then loads them onto the map. The disk is o
    the dates of the photos on the map once more ("Reading the dates again"); no pictures are made again.
 3. Every file gets a content hash (BLAKE2b, 20 bytes), once; after that only new or changed
    files are hashed. On a big library the first time this reads every file, so it takes a while.
+   With "Import a disk" each file is hashed while it is copied, so it is not read a second time.
 4. Each new photo gets a web-sized copy and a thumbnail; videos get a poster frame, and with
    `VIDEO_COPIES=1` a playable MP4. The copies keep no metadata except orientation.
 5. Places are named offline from the GeoNames city list (CC BY 4.0, about 3 MB), which is
