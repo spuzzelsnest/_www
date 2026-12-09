@@ -140,6 +140,10 @@ The map always matches your folders: a photo that is deleted, or whose folder yo
 the settings, leaves the map, and its web copy is deleted. If a folder is missing because its drive
 is not connected (its parent folder is gone too), nothing is changed. A folder that was deleted
 (its parent is still there) is left out, and its photos leave the map.
+If a drive is disconnected during an import (a NAS that drops off the network, a disk that is
+unplugged), the import stops as soon as a file cannot be read and its folder is gone, and the map
+is not changed. The hashes and file information found so far are kept, so the next import goes on
+from there. "Import a disk" stops the same way when the disk or the destination goes away.
 If an import puts nothing on the map, the map says why (no location in the photos, or files that
 could not be read).
 
